@@ -1,14 +1,19 @@
-# Morse Keyer for Android 4.4+
+# Morse-Keyer-for-Android-4.4
 
-A Java Morse keyer and practice app designed to run on older Android phones as well as newer devices.
+Its a basic Morse keyer for old phones, targeting Android 4.4 and newer. This app is built in pure Java and is designed to run on multiple device architectures.
+
+## Attention
+
+This program was vibecoded, so if you are an AI hater of some sort, here is your warning. :D
 
 ## Features
 
-- Free keying with audio and vibration feedback
-- Morse decoding and playback
-- Practice mode with built-in words or an imported text word list
-- Saved history, Q-codes, and a Morse reference chart
-- Adjustable keying speed
+- Free Morse keying with decoding
+- Adjustable speed settings
+- Audio playback and vibration feedback
+- Practice mode with built-in or external word lists
+- Saved history
+- Q-codes and Morse reference charts
 
 ## Compatibility and testing
 
@@ -17,9 +22,13 @@ The app has been tested on:
 - Android 4.4 on an HTC Desire 626
 - Android 16 on a tablet
 
-External word-list imports are supported through the system file picker. The app also offers manual file-path import; this has been confirmed to work on Android 4.4 through Android 11. External-storage access behavior differs across Android versions, so the file picker is recommended on newer Android releases.
+External word-list imports are supported through the system file picker. Manual file-path import is also available and has been confirmed to work on Android 4.4 through Android 11.
 
 These are the devices and Android versions verified by the developer; compatibility with other versions and devices may vary.
+
+## Architecture support
+
+This app uses pure Java and Android APIs, so it does not depend on architecture-specific native code. It should run on Android architectures supported by the app's generated APK, including ARM and ARM64 devices.
 
 ## Build
 
@@ -34,3 +43,5 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Feel free to fork it and customize the app to your liking.
