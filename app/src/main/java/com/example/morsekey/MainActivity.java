@@ -35,23 +35,20 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 
 public class MainActivity extends Activity {
 
@@ -61,13 +58,13 @@ public class MainActivity extends Activity {
     private static final int TAB_QCODES = 3;
 
     private static final int REQ_PICK_TXT = 101;
-    private static final int MAX_CUSTOM_WORDS = 15000;
     private static final int MAX_HISTORY_ITEMS = 50;
     private static final long MAX_VIBRATE_MS = 2000L;
     private static final long NEXT_WORD_DELAY_MS = 950L;
 
     private static final String PREFS_NAME = "morse_holo_prefs";
     private static final String CUSTOM_WORDS_FILE = "custom_words.txt";
+    private static final String CUSTOM_WORDS_TEMP = "custom_words.tmp";
 
     // Holo Dark Palette
     private static final int HOLO_BLUE = Color.parseColor("#33B5E5");
@@ -179,7 +176,7 @@ public class MainActivity extends Activity {
             {"QTR", "What is the correct time?", "The correct time is ... UTC."}
     };
 
-    // Common CW Prosigns & Abbreviations for the Morse reference sub-tab
+    // Common CW Prosigns & Abbreviations
     private static final String[][] CW_EXTRAS = new String[][]{
             {"CQ", "Calling any station (general call)"},
             {"DE", "From / This is (used before callsign)"},
@@ -241,13 +238,15 @@ public class MainActivity extends Activity {
     private final StringBuilder freeDecodedBuffer = new StringBuilder();
     private final StringBuilder practiceDecodedBuffer = new StringBuilder();
 
-    private final List<String> customWords = new ArrayList<String>();
     private final List<HistoryEntry> historyEntries = new ArrayList<HistoryEntry>();
 
     private int activeTab = TAB_FREE;
-    private int speedIndex = 1; // default 15 WPM
+    private int speedIndex = 1;
     private boolean vibrateEnabled = true;
     private boolean useCustomWords = false;
+    private long customWordCount = 0L;
+    private int wordLoadGeneration = 0;
+
     private boolean showQCodesSubTab = true;
     private boolean isKeyDown = false;
     private boolean isTransitioningWord = false;
@@ -259,6 +258,8 @@ public class MainActivity extends Activity {
     private final List<int[]> playbackSteps = new ArrayList<int[]>();
     private int playbackIndex = 0;
     private boolean isPlayingAudio = false;
+    private Button activePlayButton = null;
+    private String activePlayButtonRestLabel = null;
 
     private final Runnable decodeLetterRunnable = new Runnable() {
         @Override
@@ -327,17 +328,19 @@ public class MainActivity extends Activity {
             showQCodesSubTab = savedInstanceState.getBoolean("showQCodesSubTab", true);
         }
 
-        if (currentTargetWord.length() == 0) {
-            currentTargetWord = pickRandomWord();
-        }
-
         cbVibrate.setChecked(vibrateEnabled);
         updateSpeedButton();
         updateWordSourceButton();
         applyTabUi();
         updateLiveMorseDisplay();
         updateFreeDecodedDisplay();
-        updatePracticeDisplay();
+
+        if (currentTargetWord.length() == 0) {
+            loadRandomPracticeWord();
+        } else {
+            updatePracticeDisplay();
+        }
+
         renderHistoryList();
         renderReferenceList();
     }
@@ -379,9 +382,9 @@ public class MainActivity extends Activity {
             speedIndex = 1;
         }
         vibrateEnabled = prefs.getBoolean("vibrateEnabled", true);
+        customWordCount = prefs.getLong("customWordCount", 0L);
         useCustomWords = prefs.getBoolean("useCustomWords", false);
-        loadSavedCustomWords();
-        if (useCustomWords && customWords.isEmpty()) {
+        if (useCustomWords && !hasCustomWordsFile()) {
             useCustomWords = false;
         }
         loadHistoryFromPrefs();
@@ -757,11 +760,20 @@ public class MainActivity extends Activity {
     }
 
     private void updateWordSourceButton() {
-        if (useCustomWords && !customWords.isEmpty()) {
-            btnWordSource.setText("DICT: FILE (" + customWords.size() + ")");
+        if (useCustomWords && hasCustomWordsFile()) {
+            btnWordSource.setText("DICT: FILE (" + formatCompactCount(customWordCount) + ")");
         } else {
             btnWordSource.setText("DICT: BUILT-IN (" + BUILTIN_WORDS.length + ")");
         }
+    }
+
+    private String formatCompactCount(long count) {
+        if (count >= 1000000L) {
+            return String.format(Locale.US, "%.1fM", count / 1000000.0);
+        } else if (count >= 1000L) {
+            return (count / 1000L) + "K";
+        }
+        return String.valueOf(count);
     }
 
     private void decodeCurrentSequence() {
@@ -784,7 +796,7 @@ public class MainActivity extends Activity {
     }
 
     private void handlePracticeLetter(char letter) {
-        if (isTransitioningWord) {
+        if (isTransitioningWord || currentTargetWord.length() == 0) {
             return;
         }
         practiceDecodedBuffer.append(letter);
@@ -815,26 +827,145 @@ public class MainActivity extends Activity {
     }
 
     private void loadRandomPracticeWord() {
-        currentTargetWord = pickRandomWord();
+        final int gen = ++wordLoadGeneration;
         practiceDecodedBuffer.setLength(0);
         tvPracticeInput.setTextColor(HOLO_BLUE);
         tvPracticeFeedback.setText("");
-        updatePracticeDisplay();
+
+        if (!useCustomWords || !hasCustomWordsFile()) {
+            currentTargetWord = pickBuiltinWord();
+            updatePracticeDisplay();
+            return;
+        }
+
+        final File file = getCustomWordsFile();
+        final String avoid = currentTargetWord;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String picked = pickRandomWordFromFile(file, avoid);
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != wordLoadGeneration) {
+                            return;
+                        }
+                        if (picked != null && picked.length() > 0) {
+                            currentTargetWord = picked;
+                        } else {
+                            currentTargetWord = pickBuiltinWord();
+                        }
+                        updatePracticeDisplay();
+                    }
+                });
+            }
+        }).start();
     }
 
-    private String pickRandomWord() {
-        if (useCustomWords && !customWords.isEmpty()) {
-            String candidate = customWords.get(random.nextInt(customWords.size()));
-            if (customWords.size() > 1 && candidate.equals(currentTargetWord)) {
-                candidate = customWords.get(random.nextInt(customWords.size()));
-            }
-            return candidate;
-        }
+    private String pickBuiltinWord() {
         String candidate = BUILTIN_WORDS[random.nextInt(BUILTIN_WORDS.length)];
         while (candidate.equals(currentTargetWord) && BUILTIN_WORDS.length > 1) {
             candidate = BUILTIN_WORDS[random.nextInt(BUILTIN_WORDS.length)];
         }
         return candidate;
+    }
+
+    // Dynamically seeks random byte offsets in the file using ~512 bytes of RAM
+    private String pickRandomWordFromFile(File file, String avoidWord) {
+        RandomAccessFile raf = null;
+        try {
+            raf = new RandomAccessFile(file, "r");
+            long len = raf.length();
+            if (len <= 0L) {
+                return null;
+            }
+
+            if (len <= 512L) {
+                byte[] buf = new byte[(int) len];
+                raf.seek(0L);
+                int read = raf.read(buf);
+                if (read <= 0) {
+                    return null;
+                }
+                List<String> words = extractWordsFromBuffer(buf, read, false, true);
+                return pickFromSmallList(words, avoidWord);
+            }
+
+            byte[] buf = new byte[512];
+            for (int attempt = 0; attempt < 16; attempt++) {
+                long pos = (long) (random.nextDouble() * len);
+                if (pos >= len) {
+                    pos = 0L;
+                }
+                raf.seek(pos);
+                int read = raf.read(buf);
+                if (read <= 0) {
+                    continue;
+                }
+                boolean skipLeadingFragment = (pos > 0L);
+                boolean hitEof = (pos + read >= len);
+                List<String> words = extractWordsFromBuffer(buf, read, skipLeadingFragment, hitEof);
+                String picked = pickFromSmallList(words, avoidWord);
+                if (picked != null) {
+                    return picked;
+                }
+            }
+        } catch (IOException ignored) {
+        } finally {
+            closeQuietly(raf);
+        }
+        return null;
+    }
+
+    private List<String> extractWordsFromBuffer(byte[] buf, int length, boolean skipFirstFragment, boolean hitEof) {
+        List<String> words = new ArrayList<String>();
+        int idx = 0;
+
+        if (skipFirstFragment) {
+            while (idx < length && isAsciiLetter(buf[idx])) {
+                idx++;
+            }
+        }
+
+        StringBuilder token = new StringBuilder(16);
+        while (idx < length) {
+            byte b = buf[idx++];
+            if (isAsciiLetter(b)) {
+                if (token.length() <= 12) {
+                    token.append((char) toUpperAscii(b));
+                }
+            } else {
+                if (token.length() >= 2 && token.length() <= 12) {
+                    words.add(token.toString());
+                }
+                token.setLength(0);
+            }
+        }
+
+        // Only keep the trailing token if we reached the actual end of the file
+        if (hitEof && token.length() >= 2 && token.length() <= 12) {
+            words.add(token.toString());
+        }
+        return words;
+    }
+
+    private String pickFromSmallList(List<String> words, String avoidWord) {
+        if (words.isEmpty()) {
+            return null;
+        }
+        String candidate = words.get(random.nextInt(words.size()));
+        if (words.size() > 1 && candidate.equals(avoidWord)) {
+            candidate = words.get(random.nextInt(words.size()));
+        }
+        return candidate;
+    }
+
+    private boolean isAsciiLetter(byte b) {
+        return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z');
+    }
+
+    private byte toUpperAscii(byte b) {
+        return (b >= 'a' && b <= 'z') ? (byte) (b - 32) : b;
     }
 
     private void updateLiveMorseDisplay() {
@@ -882,13 +1013,22 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ================= EXTERNAL WORD LIST =================
+    // ================= EXTERNAL WORD LIST IMPORT =================
+
+    private File getCustomWordsFile() {
+        return new File(getFilesDir(), CUSTOM_WORDS_FILE);
+    }
+
+    private boolean hasCustomWordsFile() {
+        File f = getCustomWordsFile();
+        return f.exists() && f.length() > 0L && customWordCount > 0L;
+    }
 
     private void showWordSourceDialog() {
         List<String> options = new ArrayList<String>();
         options.add("Use Built-in Words (" + BUILTIN_WORDS.length + ")");
-        if (!customWords.isEmpty()) {
-            options.add("Use Loaded External File (" + customWords.size() + " words)");
+        if (hasCustomWordsFile()) {
+            options.add("Use Loaded External File (" + formatCompactCount(customWordCount) + " words)");
         }
         options.add("Import .txt File (File Picker)");
         options.add("Import .txt by File Path");
@@ -940,7 +1080,7 @@ public class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
                 .setTitle("Load External .txt File")
-                .setMessage("Enter path to a plain-text word list (one word per line):")
+                .setMessage("Enter path to a plain-text word list:")
                 .setView(input)
                 .setPositiveButton("Load", new DialogInterface.OnClickListener() {
                     @Override
@@ -964,6 +1104,7 @@ public class MainActivity extends Activity {
     }
 
     private void importWordsFromUriAsync(final Uri uri) {
+        showToast("Importing word file...");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -971,13 +1112,13 @@ public class MainActivity extends Activity {
                 try {
                     is = getContentResolver().openInputStream(uri);
                     if (is != null) {
-                        final List<String> parsed = parseWordStream(is);
-                        finishCustomImport(parsed, null);
+                        long count = streamCopyAndCountWords(is);
+                        finishCustomImport(count, null);
                     } else {
-                        finishCustomImport(null, "Could not open file");
+                        finishCustomImport(0L, "Could not open file");
                     }
                 } catch (Exception e) {
-                    finishCustomImport(null, "Read failed: " + e.getMessage());
+                    finishCustomImport(0L, "Import failed: " + e.getMessage());
                 } finally {
                     closeQuietly(is);
                 }
@@ -986,6 +1127,7 @@ public class MainActivity extends Activity {
     }
 
     private void importWordsFromPathAsync(final String path) {
+        showToast("Importing word file...");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -993,14 +1135,14 @@ public class MainActivity extends Activity {
                 try {
                     File file = new File(path);
                     if (!file.exists() || !file.canRead()) {
-                        finishCustomImport(null, "File not found or unreadable");
+                        finishCustomImport(0L, "File not found or unreadable");
                         return;
                     }
                     is = new FileInputStream(file);
-                    final List<String> parsed = parseWordStream(is);
-                    finishCustomImport(parsed, null);
+                    long count = streamCopyAndCountWords(is);
+                    finishCustomImport(count, null);
                 } catch (Exception e) {
-                    finishCustomImport(null, "Read failed: " + e.getMessage());
+                    finishCustomImport(0L, "Import failed: " + e.getMessage());
                 } finally {
                     closeQuietly(is);
                 }
@@ -1008,28 +1150,52 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private List<String> parseWordStream(InputStream is) throws IOException {
-        Set<String> unique = new LinkedHashSet<String>();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-        String line;
-        while ((line = reader.readLine()) != null && unique.size() < MAX_CUSTOM_WORDS) {
-            String[] parts = line.split("[^A-Za-z]+");
-            for (String raw : parts) {
-                if (raw.length() >= 2 && raw.length() <= 12) {
-                    unique.add(raw.toUpperCase(Locale.US));
-                    if (unique.size() >= MAX_CUSTOM_WORDS) {
-                        break;
+    private long streamCopyAndCountWords(InputStream is) throws IOException {
+        File tempFile = new File(getFilesDir(), CUSTOM_WORDS_TEMP);
+        File targetFile = getCustomWordsFile();
+        FileOutputStream fos = null;
+        long validCount = 0L;
+        int letterRun = 0;
+
+        try {
+            fos = new FileOutputStream(tempFile);
+            byte[] buf = new byte[8192];
+            int read;
+            while ((read = is.read(buf)) != -1) {
+                fos.write(buf, 0, read);
+                for (int i = 0; i < read; i++) {
+                    if (isAsciiLetter(buf[i])) {
+                        letterRun++;
+                    } else {
+                        if (letterRun >= 2 && letterRun <= 12) {
+                            validCount++;
+                        }
+                        letterRun = 0;
                     }
                 }
             }
+            if (letterRun >= 2 && letterRun <= 12) {
+                validCount++;
+            }
+            fos.flush();
+        } finally {
+            closeQuietly(fos);
         }
-        return new ArrayList<String>(unique);
+
+        if (validCount > 0L) {
+            if (targetFile.exists()) {
+                targetFile.delete();
+            }
+            if (!tempFile.renameTo(targetFile)) {
+                throw new IOException("Could not save dictionary file");
+            }
+        } else if (tempFile.exists()) {
+            tempFile.delete();
+        }
+        return validCount;
     }
 
-    private void finishCustomImport(final List<String> parsed, final String errorMsg) {
-        if (parsed != null && !parsed.isEmpty()) {
-            saveCustomWordsToInternalFile(parsed);
-        }
+    private void finishCustomImport(final long count, final String errorMsg) {
         handler.post(new Runnable() {
             @Override
             public void run() {
@@ -1037,50 +1203,21 @@ public class MainActivity extends Activity {
                     showToast(errorMsg);
                     return;
                 }
-                if (parsed == null || parsed.isEmpty()) {
+                if (count <= 0L) {
                     showToast("No valid A-Z words found in file");
                     return;
                 }
-                customWords.clear();
-                customWords.addAll(parsed);
+                customWordCount = count;
                 useCustomWords = true;
-                prefs.edit().putBoolean("useCustomWords", true).apply();
+                prefs.edit()
+                        .putLong("customWordCount", count)
+                        .putBoolean("useCustomWords", true)
+                        .apply();
                 updateWordSourceButton();
                 loadRandomPracticeWord();
-                showToast("Loaded " + customWords.size() + " words");
+                showToast("Ready: " + formatCompactCount(count) + " words");
             }
         });
-    }
-
-    private void saveCustomWordsToInternalFile(List<String> words) {
-        FileOutputStream fos = null;
-        try {
-            fos = openFileOutput(CUSTOM_WORDS_FILE, Context.MODE_PRIVATE);
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < words.size(); i++) {
-                sb.append(words.get(i)).append('\n');
-            }
-            fos.write(sb.toString().getBytes("UTF-8"));
-        } catch (IOException ignored) {
-        } finally {
-            closeQuietly(fos);
-        }
-    }
-
-    private void loadSavedCustomWords() {
-        customWords.clear();
-        File file = new File(getFilesDir(), CUSTOM_WORDS_FILE);
-        if (!file.exists()) {
-            return;
-        }
-        FileInputStream fis = null;
-        try {
-            fis = openFileInput(CUSTOM_WORDS_FILE);
-            customWords.addAll(parseWordStream(fis));
-        } catch (IOException ignored) {
-        } finally {
-            closeQuietly(fis);
-        }
     }
 
     // ================= HISTORY =================
@@ -1235,7 +1372,6 @@ public class MainActivity extends Activity {
                 }
             }
         } else {
-            // A-Z and 0-9
             String order = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
             for (int i = 0; i < order.length(); i++) {
                 char c = order.charAt(i);
@@ -1245,7 +1381,6 @@ public class MainActivity extends Activity {
                     addReferenceRow(label, code, "Character '" + label + "'", label);
                 }
             }
-            // Prosigns & CW abbreviations
             for (String[] cw : CW_EXTRAS) {
                 String haystack = (cw[0] + " " + cw[1]).toLowerCase(Locale.US);
                 if (query.length() == 0 || haystack.contains(query)) {
@@ -1327,9 +1462,6 @@ public class MainActivity extends Activity {
     }
 
     // ================= AUDIO PLAYBACK =================
-
-    private Button activePlayButton = null;
-    private String activePlayButtonRestLabel = null;
 
     private void playMorseForText(String text, Button btn, String restLabel) {
         stopPlayback();
