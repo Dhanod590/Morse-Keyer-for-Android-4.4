@@ -2,114 +2,304 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#121417"
-    android:orientation="vertical"
-    android:padding="14dp">
+    android:background="#000000"
+    android:orientation="vertical">
 
-    <!-- TOP SECTION: Mode Switcher & Vibrate Toggle -->
+    <!-- HOLO TOP TAB BAR -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:layout_height="44dp"
+        android:background="#111111"
         android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnTabFreeKey"
+        <!-- TAB 1: FREE KEY -->
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginRight="6dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="#1E88E5"
-            android:text="Free Key"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnTabFree"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#111111"
+                android:text="FREE KEY"
+                android:textColor="#33B5E5"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/indTabFree"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="#33B5E5" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:background="#282828" />
+
+        <!-- TAB 2: PRACTICE -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnTabPractice"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#111111"
+                android:text="PRACTICE"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/indTabPractice"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="#222222" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:background="#282828" />
+
+        <!-- TAB 3: HISTORY -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnTabHistory"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#111111"
+                android:text="HISTORY"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/indTabHistory"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="#222222" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:background="#282828" />
+
+        <!-- TAB 4: Q-CODES -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnTabQCodes"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#111111"
+                android:text="Q-CODES"
+                android:textColor="#888888"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/indTabQCodes"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="#222222" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- HOLO COMPACT STATUS / SETTINGS STRIP -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:background="#0B0B0B"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingRight="10dp">
 
         <Button
-            android:id="@+id/btnTabPractice"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginRight="8dp"
-            android:layout_weight="1"
-            android:background="#262B33"
-            android:text="Practice"
-            android:textColor="#B0BEC5"
-            android:textSize="14sp"
+            android:id="@+id/btnSpeed"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="#1C1C1C"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:text="SPEED: 15 WPM"
+            android:textColor="#33B5E5"
+            android:textSize="11sp"
             android:textStyle="bold" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <CheckBox
             android:id="@+id/cbVibrate"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="32dp"
             android:checked="true"
             android:text="Vibrate"
-            android:textColor="#CFD8DC"
-            android:textSize="13sp" />
+            android:textColor="#CCCCCC"
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- LIVE MORSE BUFFER BAR (Shared across both modes) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#262626" />
+
+    <!-- LIVE MORSE INPUT BAR (Visible in Free Key & Practice) -->
     <LinearLayout
+        android:id="@+id/layoutLiveMorse"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="#1C2026"
+        android:layout_marginLeft="10dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginRight="10dp"
+        android:background="#141414"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:paddingLeft="12dp"
+        android:paddingTop="8dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="8dp">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="LIVE MORSE INPUT"
-            android:textColor="#78909C"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="LIVE KEYING"
+                android:textColor="#33B5E5"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvLiveHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="READY"
+                android:textColor="#777777"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:typeface="monospace" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvLiveMorse"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:gravity="center"
-            android:minHeight="38dp"
+            android:minHeight="34dp"
             android:text="_"
-            android:textColor="#FFB300"
-            android:textSize="28sp"
+            android:textColor="#FFBB33"
+            android:textSize="26sp"
             android:textStyle="bold"
             android:typeface="monospace" />
     </LinearLayout>
 
-    <!-- MIDDLE SECTION: Mode-Specific Displays -->
+    <!-- MIDDLE SECTION -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="12dp"
+        android:layout_margin="10dp"
         android:layout_weight="1">
 
-        <!-- FREE KEY MODE DISPLAY -->
+        <!-- 1. FREE KEY MODE -->
         <LinearLayout
             android:id="@+id/layoutFreeKey"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#1C2026"
+            android:background="#141414"
             android:orientation="vertical"
-            android:padding="12dp"
+            android:padding="10dp"
             android:visibility="visible">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="DECODED MESSAGE"
-                android:textColor="#78909C"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="DECODED MESSAGE"
+                    android:textColor="#33B5E5"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnFreePlay"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginRight="6dp"
+                    android:background="#1E2B30"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp"
+                    android:text="PLAY"
+                    android:textColor="#33B5E5"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnFreeCopy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="#222222"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp"
+                    android:text="COPY"
+                    android:textColor="#DDDDDD"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:background="#282828" />
 
             <ScrollView
                 android:id="@+id/scrollDecoded"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_marginTop="8dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="8dp"
                 android:layout_weight="1"
                 android:fillViewport="true">
 
@@ -117,51 +307,75 @@
                     android:id="@+id/tvDecodedText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Tap the key below to start transmitting..."
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#546E7A"
-                    android:textSize="24sp"
+                    android:hint="Tap the Morse key below..."
+                    android:textColor="#F3F3F3"
+                    android:textColorHint="#555555"
+                    android:textSize="22sp"
                     android:typeface="monospace" />
             </ScrollView>
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="38dp"
                 android:orientation="horizontal">
 
                 <Button
-                    android:id="@+id/btnSpace"
+                    android:id="@+id/btnFreeSpace"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginRight="8dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="5dp"
                     android:layout_weight="1"
-                    android:background="#263238"
-                    android:text="Space"
-                    android:textColor="#ECEFF1"
-                    android:textSize="14sp"
+                    android:background="#222222"
+                    android:text="SPACE"
+                    android:textColor="#EEEEEE"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <Button
-                    android:id="@+id/btnClearFree"
+                    android:id="@+id/btnFreeBksp"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="5dp"
                     android:layout_weight="1"
-                    android:background="#37292A"
-                    android:text="Clear"
-                    android:textColor="#EF9A9A"
-                    android:textSize="14sp"
+                    android:background="#222222"
+                    android:text="BKSP"
+                    android:textColor="#EEEEEE"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnFreeSave"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="5dp"
+                    android:layout_weight="1"
+                    android:background="#19301A"
+                    android:text="SAVE"
+                    android:textColor="#99CC00"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnFreeClear"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="#2D1B1B"
+                    android:text="CLEAR"
+                    android:textColor="#FF4444"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- PRACTICE MODE DISPLAY -->
+        <!-- 2. PRACTICE MODE -->
         <LinearLayout
             android:id="@+id/layoutPractice"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#1C2026"
+            android:background="#141414"
             android:orientation="vertical"
-            android:padding="12dp"
+            android:padding="10dp"
             android:visibility="gone">
 
             <LinearLayout
@@ -175,36 +389,29 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Streak: 0"
-                    android:textColor="#80CBC4"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnClearPractice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginRight="8dp"
-                    android:background="#37292A"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:text="Clear"
-                    android:textColor="#EF9A9A"
+                    android:text="STREAK: 0"
+                    android:textColor="#99CC00"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <Button
-                    android:id="@+id/btnSkipWord"
+                    android:id="@+id/btnWordSource"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:background="#263238"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:text="Skip Word"
-                    android:textColor="#ECEFF1"
-                    android:textSize="13sp"
+                    android:layout_height="30dp"
+                    android:background="#1E2B30"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp"
+                    android:text="DICT: BUILT-IN (120)"
+                    android:textColor="#33B5E5"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:background="#282828" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -217,42 +424,42 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="TARGET WORD"
-                    android:textColor="#78909C"
-                    android:textSize="11sp"
+                    android:textColor="#777777"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvTargetWord"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center"
-                    android:text="HELLO"
+                    android:text="ALPHA"
                     android:textColor="#FFFFFF"
-                    android:textSize="34sp"
+                    android:textSize="32sp"
                     android:textStyle="bold"
                     android:typeface="monospace" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="12dp"
                     android:text="YOUR INPUT"
-                    android:textColor="#78909C"
-                    android:textSize="11sp"
+                    android:textColor="#777777"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvPracticeInput"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center"
                     android:hint="..."
-                    android:minHeight="36dp"
-                    android:textColor="#80CBC4"
-                    android:textColorHint="#546E7A"
-                    android:textSize="26sp"
+                    android:minHeight="34dp"
+                    android:textColor="#33B5E5"
+                    android:textColorHint="#555555"
+                    android:textSize="24sp"
                     android:textStyle="bold"
                     android:typeface="monospace" />
 
@@ -260,26 +467,208 @@
                     android:id="@+id/tvPracticeFeedback"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:minHeight="24dp"
+                    android:layout_marginTop="6dp"
+                    android:minHeight="20dp"
                     android:text=""
-                    android:textColor="#66BB6A"
-                    android:textSize="18sp"
+                    android:textColor="#99CC00"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnPracticePlay"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="6dp"
+                    android:layout_weight="1"
+                    android:background="#1E2B30"
+                    android:text="HEAR WORD"
+                    android:textColor="#33B5E5"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnClearPractice"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="6dp"
+                    android:layout_weight="1"
+                    android:background="#2D1B1B"
+                    android:text="CLEAR"
+                    android:textColor="#FF4444"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnSkipWord"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="#222222"
+                    android:text="SKIP"
+                    android:textColor="#EEEEEE"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
+
+        <!-- 3. HISTORY MODE -->
+        <LinearLayout
+            android:id="@+id/layoutHistory"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#141414"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvHistoryCount"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="SAVED HISTORY (0)"
+                    android:textColor="#33B5E5"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnClearHistory"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="#2D1B1B"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp"
+                    android:text="CLEAR ALL"
+                    android:textColor="#FF4444"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:background="#282828" />
+
+            <ScrollView
+                android:id="@+id/scrollHistory"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:id="@+id/containerHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- 4. Q-CODES & MORSE REFERENCE -->
+        <LinearLayout
+            android:id="@+id/layoutQCodes"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#141414"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnSubQCodes"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="6dp"
+                    android:layout_weight="1"
+                    android:background="#006688"
+                    android:text="Q-CODES (25)"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnSubMorse"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="#222222"
+                    android:text="MORSE A-Z / 0-9"
+                    android:textColor="#AAAAAA"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/etSearchRef"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="6dp"
+                android:background="#0B0B0B"
+                android:hint="Filter (e.g. QTH, interference, A, SOS)..."
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#666666"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:text="Tap any row to hear its Morse code"
+                android:textColor="#777777"
+                android:textSize="10sp" />
+
+            <ScrollView
+                android:id="@+id/scrollRef"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:id="@+id/containerRef"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+        </LinearLayout>
     </FrameLayout>
 
-    <!-- BOTTOM SECTION: The Morse Key -->
+    <!-- BOTTOM SECTION: HOLO MORSE KEY -->
     <Button
         android:id="@+id/btnMorseKey"
         android:layout_width="match_parent"
-        android:layout_height="148dp"
-        android:background="#1E88E5"
+        android:layout_height="136dp"
+        android:layout_marginLeft="10dp"
+        android:layout_marginRight="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="#007799"
         android:gravity="center"
         android:text="HOLD TO KEY\nDot (&lt; 200ms)   |   Dash (&gt;= 200ms)"
         android:textColor="#FFFFFF"
-        android:textSize="17sp"
+        android:textSize="16sp"
         android:textStyle="bold" />
 
 </LinearLayout>
