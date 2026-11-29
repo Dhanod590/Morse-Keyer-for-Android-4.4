@@ -20,7 +20,7 @@ This program was vibecoded, so if you are an AI hater of some sort, here is your
 The app has been tested on:
 
 - Android 4.4 on an HTC Desire 626
-- Android 16 on a tablet
+- Android 16 on a Blackview Tab 60 Pro
 
 External word-list imports are supported through the system file picker. Manual file-path import is also available and has been confirmed to work on Android 4.4 through Android 11.
 
