@@ -21,6 +21,7 @@ The app has been tested on:
 
 - Android 4.4 on an HTC Desire 626
 - Android 16 on a Blackview Tab 60 Pro
+- Android 17 on a Samsung Galaxy A35 5G
 
 External word-list imports are supported through the system file picker. Manual file-path import is also available and has been confirmed to work on Android 4.4 through Android 11.
 
