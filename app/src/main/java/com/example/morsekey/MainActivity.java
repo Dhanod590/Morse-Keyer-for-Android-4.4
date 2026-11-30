@@ -16,7 +16,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.os.Vibrator;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -49,6 +48,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
@@ -226,7 +227,9 @@ public class MainActivity extends Activity {
     private LinearLayout containerRef;
     private Button btnMorseKey;
 
-    // Audio & Haptics
+    // Audio & Haptics (non-blocking FIFO executor prevents UI/HAL touch lag)
+    private final Object audioLock = new Object();
+    private final ExecutorService audioExecutor = Executors.newSingleThreadExecutor();
     private ToneGenerator toneGenerator;
     private Vibrator vibrator;
     private SharedPreferences prefs;
@@ -250,7 +253,6 @@ public class MainActivity extends Activity {
     private boolean showQCodesSubTab = true;
     private boolean isKeyDown = false;
     private boolean isTransitioningWord = false;
-    private long pressStartTime = 0L;
     private String currentTargetWord = "";
     private int streakCount = 0;
 
@@ -298,9 +300,9 @@ public class MainActivity extends Activity {
             }
             int[] step = playbackSteps.get(playbackIndex++);
             if (step[0] == 1) {
-                startToneOnly();
+                startToneAsync();
             } else {
-                stopToneOnly();
+                stopToneAsync();
             }
             handler.postDelayed(this, step[1]);
         }
@@ -348,21 +350,27 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        initToneGenerator();
+        initToneGeneratorAsync();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         stopPlayback();
-        stopFeedback();
+        stopFeedbackAsync();
         isKeyDown = false;
         updateKeyVisual(false);
         handler.removeCallbacks(decodeLetterRunnable);
         handler.removeCallbacks(insertSpaceRunnable);
         handler.removeCallbacks(loadNextWordRunnable);
         isTransitioningWord = false;
-        releaseToneGenerator();
+        releaseToneGeneratorAsync();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        audioExecutor.shutdown();
     }
 
     @Override
@@ -438,6 +446,9 @@ public class MainActivity extends Activity {
         etSearchRef = (EditText) findViewById(R.id.etSearchRef);
         containerRef = (LinearLayout) findViewById(R.id.containerRef);
         btnMorseKey = (Button) findViewById(R.id.btnMorseKey);
+
+        btnMorseKey.setSoundEffectsEnabled(false);
+        btnMorseKey.setHapticFeedbackEnabled(false);
     }
 
     private void setupListeners() {
@@ -480,8 +491,8 @@ public class MainActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 vibrateEnabled = isChecked;
                 prefs.edit().putBoolean("vibrateEnabled", isChecked).apply();
-                if (!isChecked && vibrator != null) {
-                    vibrator.cancel();
+                if (!isChecked) {
+                    cancelVibratorAsync();
                 }
             }
         });
@@ -675,23 +686,26 @@ public class MainActivity extends Activity {
             public boolean onTouch(View v, MotionEvent event) {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    if (v.getParent() != null) {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
                     if (!isKeyDown && !isTransitioningWord) {
                         stopPlayback();
                         isKeyDown = true;
-                        pressStartTime = SystemClock.elapsedRealtime();
                         handler.removeCallbacks(decodeLetterRunnable);
                         handler.removeCallbacks(insertSpaceRunnable);
-                        startFeedback();
+                        startFeedbackAsync();
                         updateKeyVisual(true);
                     }
                     return true;
                 } else if (action == MotionEvent.ACTION_UP) {
                     if (isKeyDown) {
                         isKeyDown = false;
-                        stopFeedback();
+                        stopFeedbackAsync();
                         updateKeyVisual(false);
 
-                        long duration = SystemClock.elapsedRealtime() - pressStartTime;
+                        // Kernel touch timestamps immune to UI/Audio HAL stalls
+                        long duration = event.getEventTime() - event.getDownTime();
                         char symbol = (duration < DOT_THRESHOLDS[speedIndex]) ? '.' : '-';
                         currentMorseBuffer.append(symbol);
                         updateLiveMorseDisplay();
@@ -703,7 +717,7 @@ public class MainActivity extends Activity {
                 } else if (action == MotionEvent.ACTION_CANCEL) {
                     if (isKeyDown) {
                         isKeyDown = false;
-                        stopFeedback();
+                        stopFeedbackAsync();
                         updateKeyVisual(false);
                     }
                     return true;
@@ -812,7 +826,6 @@ public class MainActivity extends Activity {
             tvStreak.setText("STREAK: " + streakCount);
             tvPracticeInput.setText(typed);
 
-            addHistoryEntry("PRACTICE", currentTargetWord);
             handler.postDelayed(loadNextWordRunnable, NEXT_WORD_DELAY_MS);
         } else if (currentTargetWord.startsWith(typed)) {
             tvPracticeInput.setTextColor(HOLO_BLUE);
@@ -942,7 +955,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Only keep the trailing token if we reached the actual end of the file
         if (hitEof && token.length() >= 2 && token.length() <= 12) {
             words.add(token.toString());
         }
@@ -1272,7 +1284,7 @@ public class MainActivity extends Activity {
 
         if (historyEntries.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("No saved messages yet.\nTap SAVE in Free Key or solve words in Practice.");
+            empty.setText("No saved messages yet.\nTap SAVE in Free Key to store a transmission.");
             empty.setTextColor(Color.parseColor("#666666"));
             empty.setTextSize(13f);
             empty.setPadding(dp(4), dp(16), dp(4), dp(16));
@@ -1298,7 +1310,7 @@ public class MainActivity extends Activity {
 
             TextView meta = new TextView(this);
             meta.setText(item.mode + "  •  " + item.time);
-            meta.setTextColor(item.mode.equals("PRACTICE") ? HOLO_GREEN : HOLO_BLUE);
+            meta.setTextColor(HOLO_BLUE);
             meta.setTextSize(11f);
             meta.setTypeface(null, Typeface.BOLD);
 
@@ -1511,7 +1523,7 @@ public class MainActivity extends Activity {
     private void stopPlayback() {
         isPlayingAudio = false;
         handler.removeCallbacks(playbackRunnable);
-        stopToneOnly();
+        stopToneAsync();
         if (activePlayButton != null && activePlayButtonRestLabel != null) {
             activePlayButton.setText(activePlayButtonRestLabel);
         }
@@ -1519,59 +1531,132 @@ public class MainActivity extends Activity {
         activePlayButtonRestLabel = null;
     }
 
-    // ================= HARDWARE / HELPERS =================
+    // ================= NON-BLOCKING HARDWARE HELPERS =================
 
-    private void initToneGenerator() {
-        if (toneGenerator == null) {
+    private void runAudioTask(Runnable task) {
+        if (!audioExecutor.isShutdown()) {
             try {
-                toneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 85);
-            } catch (RuntimeException ignored) {
-                toneGenerator = null;
-            }
-        }
-    }
-
-    private void releaseToneGenerator() {
-        if (toneGenerator != null) {
-            try {
-                toneGenerator.stopTone();
-                toneGenerator.release();
-            } catch (RuntimeException ignored) {
-            }
-            toneGenerator = null;
-        }
-    }
-
-    private void startToneOnly() {
-        if (toneGenerator != null) {
-            try {
-                toneGenerator.startTone(ToneGenerator.TONE_DTMF_1);
+                audioExecutor.execute(task);
             } catch (RuntimeException ignored) {
             }
         }
     }
 
-    private void stopToneOnly() {
-        if (toneGenerator != null) {
-            try {
-                toneGenerator.stopTone();
-            } catch (RuntimeException ignored) {
+    private void initToneGeneratorAsync() {
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    if (toneGenerator == null) {
+                        try {
+                            toneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 85);
+                        } catch (RuntimeException ignored) {
+                            toneGenerator = null;
+                        }
+                    }
+                }
             }
-        }
+        });
     }
 
-    private void startFeedback() {
-        startToneOnly();
-        if (vibrateEnabled && vibrator != null && vibrator.hasVibrator()) {
-            vibrator.vibrate(MAX_VIBRATE_MS);
-        }
+    private void releaseToneGeneratorAsync() {
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    if (toneGenerator != null) {
+                        try {
+                            toneGenerator.stopTone();
+                            toneGenerator.release();
+                        } catch (RuntimeException ignored) {
+                        }
+                        toneGenerator = null;
+                    }
+                }
+            }
+        });
     }
 
-    private void stopFeedback() {
-        stopToneOnly();
-        if (vibrator != null) {
-            vibrator.cancel();
-        }
+    private void startToneAsync() {
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    if (toneGenerator != null) {
+                        try {
+                            toneGenerator.startTone(ToneGenerator.TONE_DTMF_1);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private void stopToneAsync() {
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    if (toneGenerator != null) {
+                        try {
+                            toneGenerator.stopTone();
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private void startFeedbackAsync() {
+        final boolean doVibrate = vibrateEnabled;
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    if (toneGenerator != null) {
+                        try {
+                            toneGenerator.startTone(ToneGenerator.TONE_DTMF_1);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                }
+                if (doVibrate && vibrator != null && vibrator.hasVibrator()) {
+                    vibrator.vibrate(MAX_VIBRATE_MS);
+                }
+            }
+        });
+    }
+
+    private void stopFeedbackAsync() {
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                synchronized (audioLock) {
+                    if (toneGenerator != null) {
+                        try {
+                            toneGenerator.stopTone();
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                }
+                if (vibrator != null) {
+                    vibrator.cancel();
+                }
+            }
+        });
+    }
+
+    private void cancelVibratorAsync() {
+        runAudioTask(new Runnable() {
+            @Override
+            public void run() {
+                if (vibrator != null) {
+                    vibrator.cancel();
+                }
+            }
+        });
     }
 
     private void copyToClipboard(String text) {
