@@ -663,7 +663,7 @@
         android:layout_height="136dp"
         android:layout_marginLeft="10dp"
         android:layout_marginRight="10dp"
-        android:layout_marginBottom="10dp"
+        android:layout_marginBottom="18dp"
         android:background="#007799"
         android:gravity="center"
         android:text="HOLD TO KEY\nDot (&lt; 200ms)   |   Dash (&gt;= 200ms)"
