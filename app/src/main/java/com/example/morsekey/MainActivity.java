@@ -10,12 +10,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.AudioTrack;
+import android.media.ToneGenerator;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -71,10 +68,6 @@ public class MainActivity extends Activity {
     private static final long MAX_VIBRATE_MS = 2000L;
     private static final long NEXT_WORD_DELAY_MS = 950L;
 
-    private static final int FALLBACK_SAMPLE_RATE = 44100;
-    private static final long IDLE_PAUSE_MS = 20000L;
-    private static final int MIN_FREQ_HZ = 300;
-    private static final int DEFAULT_FREQ_HZ = 700;
     private static final int MIN_LISTEN_WPM = 5;
     private static final int DEFAULT_LISTEN_WPM = 15;
 
@@ -291,14 +284,11 @@ public class MainActivity extends Activity {
     private LinearLayout layoutIambicPaddles;
     private Button btnPaddleLeft, btnPaddleRight;
 
-    // AudioTrack CW Engine & Non-blocking Vibrator
-    private final Object audioMonitor = new Object();
-    private volatile boolean audioLoopRunning = false;
-    private volatile boolean toneActive = false;
-    private volatile int toneFrequencyHz = DEFAULT_FREQ_HZ;
-    private Thread audioThread;
-
+    // Non-blocking ToneGenerator & Vibrator
+    private final ExecutorService toneExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService vibratorExecutor = Executors.newSingleThreadExecutor();
+    private ToneGenerator toneGenerator;
+    private volatile boolean toneWanted = false;
     private Vibrator vibrator;
     private SharedPreferences prefs;
 
@@ -461,8 +451,8 @@ public class MainActivity extends Activity {
 
         cbVibrate.setChecked(vibrateEnabled);
         cbSwapPaddles.setChecked(swapPaddles);
-        sbToneFreq.setProgress((toneFrequencyHz - MIN_FREQ_HZ) / 10);
-        updateToneFreqLabel();
+        tvToneFreq.setText("KEYER TONE: FIXED (CLASSIC)");
+        sbToneFreq.setVisibility(View.GONE);
         sbListenWpm.setProgress(listenWpm - MIN_LISTEN_WPM);
         updateListenWpmLabel();
         updateFilterButtons();
@@ -497,7 +487,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        startAudioEngine();
+        initToneGeneratorAsync();
     }
 
     @Override
@@ -516,12 +506,13 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(loadNextListenRunnable);
         isTransitioningWord = false;
         isListenTransitioning = false;
-        stopAudioEngine();
+        releaseToneGeneratorAsync();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        toneExecutor.shutdown();
         vibratorExecutor.shutdown();
     }
 
@@ -545,9 +536,6 @@ public class MainActivity extends Activity {
         vibrateEnabled = prefs.getBoolean("vibrateEnabled", true);
         iambicMode = prefs.getBoolean("iambicMode", false);
         swapPaddles = prefs.getBoolean("swapPaddles", false);
-
-        toneFrequencyHz = prefs.getInt("toneFrequencyHz", DEFAULT_FREQ_HZ);
-        if (toneFrequencyHz < MIN_FREQ_HZ || toneFrequencyHz > 1200) toneFrequencyHz = DEFAULT_FREQ_HZ;
 
         listenWpm = prefs.getInt("listenWpm", DEFAULT_LISTEN_WPM);
         if (listenWpm < MIN_LISTEN_WPM || listenWpm > 35) listenWpm = DEFAULT_LISTEN_WPM;
@@ -869,20 +857,6 @@ public class MainActivity extends Activity {
         });
 
         // SETTINGS LISTENERS
-        sbToneFreq.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                toneFrequencyHz = MIN_FREQ_HZ + (progress * 10);
-                updateToneFreqLabel();
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                prefs.edit().putInt("toneFrequencyHz", toneFrequencyHz).apply();
-                playPreviewBeep();
-            }
-        });
-
         btnTestTone.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { playPreviewBeep(); }
         });
@@ -897,17 +871,11 @@ public class MainActivity extends Activity {
         });
 
         btnKeyerStraight.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setKeyerMode(false);
-            }
+            @Override public void onClick(View v) { setKeyerMode(false); }
         });
 
         btnKeyerIambic.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setKeyerMode(true);
-            }
+            @Override public void onClick(View v) { setKeyerMode(true); }
         });
 
         cbSwapPaddles.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -1448,10 +1416,6 @@ public class MainActivity extends Activity {
             btnPaddleLeft.setText("DAH\n( - )");
             btnPaddleRight.setText("DIT\n( . )");
         }
-    }
-
-    private void updateToneFreqLabel() {
-        tvToneFreq.setText("TONE FREQUENCY: " + toneFrequencyHz + " Hz");
     }
 
     private void updateListenWpmLabel() {
@@ -2524,247 +2488,71 @@ public class MainActivity extends Activity {
         activePlayButtonRestLabel = null;
     }
 
-    // ================= ZERO-LAG STATIC AUDIOTRACK CW ENGINE =================
+    // ================= FIXED TONEGENERATOR ENGINE =================
 
-    private void setToneActive(boolean active) {
-        synchronized (audioMonitor) {
-            toneActive = active;
-            audioMonitor.notifyAll();
+    private void initToneGeneratorSync() {
+        if (toneGenerator == null) {
+            try {
+                toneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 85);
+            } catch (RuntimeException ignored) {
+                toneGenerator = null;
+            }
         }
     }
 
-    private void startAudioEngine() {
-        synchronized (audioMonitor) {
-            if (audioLoopRunning) return;
-            audioLoopRunning = true;
-            audioThread = new Thread(new Runnable() {
+    private void initToneGeneratorAsync() {
+        if (toneExecutor.isShutdown()) return;
+        try {
+            toneExecutor.execute(new Runnable() {
                 @Override
-                public void run() { runAudioLoop(); }
-            }, "MorseAudioThread");
-            audioThread.setPriority(Thread.MAX_PRIORITY);
-            audioThread.start();
-        }
-    }
-
-    private void stopAudioEngine() {
-        Thread t;
-        synchronized (audioMonitor) {
-            toneActive = false;
-            audioLoopRunning = false;
-            audioMonitor.notifyAll();
-            t = audioThread;
-            audioThread = null;
-        }
-        if (t != null) {
-            try {
-                t.join(300L);
-            } catch (InterruptedException ignored) {}
-        }
-    }
-
-    private void runAudioLoop() {
-        AudioTrack track = null;
-        int sampleRate = getNativeSampleRate();
-        int builtFreq = -1;
-        boolean isTrackPlaying = false;
-        boolean lastGainActive = false;
-        long lastActiveMs = System.nanoTime() / 1000000L;
-
-        try {
-            while (audioLoopRunning) {
-                boolean targetActive;
-                int targetFreq;
-                synchronized (audioMonitor) {
-                    targetActive = toneActive;
-                    targetFreq = toneFrequencyHz;
+                public void run() {
+                    initToneGeneratorSync();
                 }
+            });
+        } catch (RuntimeException ignored) {}
+    }
 
-                if (track == null || (targetActive && builtFreq != targetFreq)) {
-                    releaseTrackQuietly(track);
-                    track = null;
-                    isTrackPlaying = false;
-                    lastGainActive = false;
-
-                    track = createStaticToneTrack(sampleRate, targetFreq);
-                    if (track == null) break;
-                    builtFreq = targetFreq;
-
-                    synchronized (audioMonitor) {
-                        targetActive = toneActive;
+    private void releaseToneGeneratorAsync() {
+        if (toneExecutor.isShutdown()) return;
+        try {
+            toneExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (toneGenerator != null) {
+                        try {
+                            toneGenerator.stopTone();
+                            toneGenerator.release();
+                        } catch (RuntimeException ignored) {}
+                        toneGenerator = null;
                     }
-                    setTrackGain(track, targetActive ? 1.0f : 0.0f);
-                    try {
-                        track.play();
-                        isTrackPlaying = true;
-                        lastGainActive = targetActive;
-                        lastActiveMs = System.nanoTime() / 1000000L;
-                    } catch (IllegalStateException ignored) {
-                        releaseTrackQuietly(track);
-                        track = null;
-                        isTrackPlaying = false;
-                        continue;
-                    }
-                } else {
-                    if (targetActive) {
-                        if (!isTrackPlaying) {
+                }
+            });
+        } catch (RuntimeException ignored) {}
+    }
+
+    private void setToneActive(final boolean active) {
+        if (toneWanted == active) return;
+        toneWanted = active;
+        if (toneExecutor.isShutdown()) return;
+        try {
+            toneExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (active) {
+                        initToneGeneratorSync();
+                        if (toneGenerator != null) {
                             try {
-                                track.setPlaybackHeadPosition(0);
-                            } catch (Throwable ignored) {}
-                            setTrackGain(track, 1.0f);
-                            try {
-                                track.play();
-                                isTrackPlaying = true;
-                            } catch (IllegalStateException ignored) {
-                                releaseTrackQuietly(track);
-                                track = null;
-                                isTrackPlaying = false;
-                                continue;
-                            }
-                        } else if (!lastGainActive) {
-                            setTrackGain(track, 1.0f);
+                                toneGenerator.startTone(ToneGenerator.TONE_DTMF_1, 5000);
+                            } catch (RuntimeException ignored) {}
                         }
-                        lastGainActive = true;
-                        lastActiveMs = System.nanoTime() / 1000000L;
-                    } else if (lastGainActive) {
-                        setTrackGain(track, 0.0f);
-                        lastGainActive = false;
-                        lastActiveMs = System.nanoTime() / 1000000L;
+                    } else if (toneGenerator != null) {
+                        try {
+                            toneGenerator.stopTone();
+                        } catch (RuntimeException ignored) {}
                     }
                 }
-
-                synchronized (audioMonitor) {
-                    if (!audioLoopRunning) break;
-                    if (toneActive == targetActive && (!toneActive || builtFreq == toneFrequencyHz)) {
-                        if (!toneActive && isTrackPlaying) {
-                            long elapsed = (System.nanoTime() / 1000000L) - lastActiveMs;
-                            long remain = IDLE_PAUSE_MS - elapsed;
-                            if (remain <= 0L) {
-                                try {
-                                    track.pause();
-                                } catch (IllegalStateException ignored) {}
-                                isTrackPlaying = false;
-                                try {
-                                    audioMonitor.wait();
-                                } catch (InterruptedException ignored) {}
-                            } else {
-                                try {
-                                    audioMonitor.wait(remain);
-                                } catch (InterruptedException ignored) {}
-                            }
-                        } else {
-                            try {
-                                audioMonitor.wait();
-                            } catch (InterruptedException ignored) {}
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            releaseTrackQuietly(track);
-        }
-    }
-
-    private int getNativeSampleRate() {
-        try {
-            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (am != null) {
-                String rateProp = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE);
-                if (rateProp != null) {
-                    int parsed = Integer.parseInt(rateProp);
-                    if (parsed >= 8000 && parsed <= 96000) return parsed;
-                }
-            }
-        } catch (Throwable ignored) {}
-        return FALLBACK_SAMPLE_RATE;
-    }
-
-    private AudioTrack createStaticToneTrack(int sampleRate, int freqHz) {
-        int cycles = Math.max(24, freqHz / 4);
-        int numFrames = (int) Math.round((sampleRate * (double) cycles) / freqHz);
-        if (numFrames < 256) numFrames = 256;
-
-        short[] pcm = new short[numFrames];
-        double twoPiCycles = 2.0 * Math.PI * cycles;
-        for (int i = 0; i < numFrames; i++) {
-            pcm[i] = (short) (Math.sin((twoPiCycles * i) / numFrames) * 22000.0);
-        }
-
-        int bufBytes = pcm.length * 2;
-        AudioTrack track;
-        if (Build.VERSION.SDK_INT >= 26) {
-            track = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build())
-                    .setAudioFormat(new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build())
-                    .setBufferSizeInBytes(bufBytes)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-                    .build();
-        } else if (Build.VERSION.SDK_INT >= 21) {
-            track = new AudioTrack(
-                    new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build(),
-                    new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                    bufBytes,
-                    AudioTrack.MODE_STATIC,
-                    AudioManager.AUDIO_SESSION_ID_GENERATE);
-        } else {
-            track = new AudioTrack(
-                    AudioManager.STREAM_MUSIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    bufBytes,
-                    AudioTrack.MODE_STATIC);
-        }
-
-        if (track.getState() == AudioTrack.STATE_UNINITIALIZED) {
-            releaseTrackQuietly(track);
-            return null;
-        }
-        int written = track.write(pcm, 0, pcm.length);
-        if (written <= 0 || track.getState() != AudioTrack.STATE_INITIALIZED) {
-            releaseTrackQuietly(track);
-            return null;
-        }
-        if (track.setLoopPoints(0, numFrames, -1) != AudioTrack.SUCCESS && numFrames > 2) {
-            track.setLoopPoints(0, numFrames - 1, -1);
-        }
-        return track;
-    }
-
-    private void setTrackGain(AudioTrack track, float gain) {
-        if (track == null) return;
-        try {
-            if (Build.VERSION.SDK_INT >= 21) {
-                track.setVolume(gain);
-            } else {
-                track.setStereoVolume(gain, gain);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private void releaseTrackQuietly(AudioTrack track) {
-        if (track != null) {
-            try {
-                track.pause();
-                track.flush();
-                track.release();
-            } catch (Throwable ignored) {}
-        }
+            });
+        } catch (RuntimeException ignored) {}
     }
 
     // ================= VIBRATOR & HELPERS =================
