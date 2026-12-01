@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     private static final int TAB_LISTEN = 2;
     private static final int TAB_HISTORY = 3;
     private static final int TAB_QCODES = 4;
+    private static final int TAB_SETTINGS = 5;
 
     private static final int REQ_PICK_TXT = 101;
     private static final int MAX_HISTORY_ITEMS = 50;
@@ -79,16 +80,6 @@ public class MainActivity extends Activity {
     private static final String CUSTOM_WORDS_FILE = "custom_words.txt";
     private static final String CUSTOM_WORDS_TEMP = "custom_words.tmp";
     private static final String LISTEN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-
-    // Holo Dark Palette
-    private static final int HOLO_BLUE = Color.parseColor("#33B5E5");
-    private static final int HOLO_DARK_BLUE = Color.parseColor("#007799");
-    private static final int HOLO_SUB_ACTIVE = Color.parseColor("#006688");
-    private static final int HOLO_AMBER = Color.parseColor("#FFBB33");
-    private static final int HOLO_GREEN = Color.parseColor("#99CC00");
-    private static final int HOLO_RED = Color.parseColor("#FF4444");
-    private static final int HOLO_TAB_OFF_TEXT = Color.parseColor("#888888");
-    private static final int HOLO_TAB_OFF_LINE = Color.parseColor("#222222");
 
     // Keying Speed Presets (10 / 15 / 20 WPM)
     private static final int[] SPEED_WPMS = new int[]{10, 15, 20};
@@ -186,7 +177,7 @@ public class MainActivity extends Activity {
             "ZEBRA", "ZERO", "ZEST", "ZINC", "ZONE", "ZOOM"
     };
 
-    // Q-Codes: {Code, Question/Meaning, Answer/Statement}
+    // Q-Codes
     private static final String[][] Q_CODES = new String[][]{
             {"QRA", "What is the name of your station?", "The name of my station is ..."},
             {"QRG", "Will you tell me my exact frequency?", "Your exact frequency is ... kHz/MHz."},
@@ -240,39 +231,65 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Views
-    private Button btnTabFree, btnTabPractice, btnTabListen, btnTabHistory, btnTabQCodes;
-    private View indTabFree, indTabPractice, indTabListen, indTabHistory, indTabQCodes;
-    private Button btnSpeed;
-    private CheckBox cbVibrate;
-    private TextView tvToneFreq;
-    private SeekBar sbToneFreq;
-    private LinearLayout layoutLiveMorse;
-    private TextView tvLiveMorse, tvLiveHint;
+    // Root & Tabs
+    private LinearLayout rootLayout, tabBarLayout;
+    private View divTab1, divTab2, divTab3, divTab4, divTab5, divMainTop;
+    private Button btnTabFree, btnTabPractice, btnTabListen, btnTabHistory, btnTabQCodes, btnTabSettings;
+    private View indTabFree, indTabPractice, indTabListen, indTabHistory, indTabQCodes, indTabSettings;
 
+    // Live Morse Bar
+    private LinearLayout layoutLiveMorse;
+    private TextView tvLiveHeader, tvLiveHint, tvLiveMorse;
+
+    // Middle Screens
     private LinearLayout layoutFreeKey, layoutPractice, layoutListen, layoutHistory, layoutQCodes;
+    private ScrollView layoutSettings;
+
+    // Free Key Views
+    private View divFree;
+    private TextView tvFreeHeader, tvDecodedText;
     private ScrollView scrollDecoded;
-    private TextView tvDecodedText;
     private Button btnFreePlay, btnFreeCopy, btnFreeSpace, btnFreeBksp, btnFreeSave, btnFreeClear;
 
-    private TextView tvStreak, tvTargetWord, tvPracticeInput, tvPracticeFeedback;
+    // Practice Views
+    private View divPractice;
+    private TextView tvStreak, tvTargetLabel, tvTargetWord, tvInputLabel, tvPracticeInput, tvPracticeFeedback;
     private Button btnPracticeFilter, btnWordSource, btnPracticePlay, btnClearPractice, btnSkipWord;
 
+    // Listen Views
+    private LinearLayout layoutListenWpmBar;
+    private View divListen;
     private TextView tvListenStreak, tvListenWpm, tvListenStatus, tvListenDisplay, tvListenFeedback;
     private Button btnListenMode, btnListenFilter, btnListenSource, btnListenPlay, btnListenCheck, btnListenReveal;
     private SeekBar sbListenWpm;
     private EditText etListenAnswer;
 
+    // History Views
+    private View divHistory;
     private TextView tvHistoryCount;
     private Button btnClearHistory;
     private LinearLayout containerHistory;
 
+    // Reference Views
     private Button btnSubQCodes, btnSubMorse;
     private EditText etSearchRef;
+    private TextView tvRefHint;
     private LinearLayout containerRef;
-    private Button btnMorseKey;
 
-    // AudioTrack CW Sine Engine & Non-blocking Vibrator
+    // Settings Views
+    private TextView tvSetSecAudio, tvToneFreq, tvSetSecKeyer, tvSetSpeedLabel, tvSetSecTheme, tvSetSecDict;
+    private LinearLayout cardSetAudio, cardSetKeyer, cardSetTheme, cardSetDict;
+    private Button btnTestTone, btnKeyerStraight, btnKeyerIambic, btnWpm10, btnWpm15, btnWpm20;
+    private Button btnThemeDark, btnThemeLight, btnSetDictSource, btnSetFilters;
+    private SeekBar sbToneFreq;
+    private CheckBox cbVibrate, cbSwapPaddles;
+
+    // Bottom Keyers
+    private Button btnMorseKey;
+    private LinearLayout layoutIambicPaddles;
+    private Button btnPaddleLeft, btnPaddleRight;
+
+    // AudioTrack CW Engine & Non-blocking Vibrator
     private final Object audioMonitor = new Object();
     private volatile boolean audioLoopRunning = false;
     private volatile boolean toneActive = false;
@@ -283,25 +300,32 @@ public class MainActivity extends Activity {
     private Vibrator vibrator;
     private SharedPreferences prefs;
 
+    // Dynamic Theme Colors
+    private boolean isDarkMode = true;
+    private int cAccentBlue, cAmber, cGreen, cRed, cPrimaryText, cSecondaryText;
+    private int cPanelBg, cSubBg, cRowBg, cDivider, cNeutralBtnBg, cNeutralBtnText;
+    private int cBlueBtnBg, cRedBtnBg, cGreenBtnBg, cKeyIdle, cKeyAltIdle, cTabOffText, cTabOffLine;
+
     // State
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
     private final StringBuilder currentMorseBuffer = new StringBuilder();
     private final StringBuilder freeDecodedBuffer = new StringBuilder();
     private final StringBuilder practiceDecodedBuffer = new StringBuilder();
-
     private final List<HistoryEntry> historyEntries = new ArrayList<HistoryEntry>();
 
     private int activeTab = TAB_FREE;
     private int speedIndex = 1;
     private boolean vibrateEnabled = true;
+    private boolean iambicMode = false;
+    private boolean swapPaddles = false;
     private boolean useCustomWords = false;
     private long customWordCount = 0L;
 
-    // Practice Filters (shared by Keying Practice & Listen Word Mode)
+    // Practice Filters
     private int filterMinLen = 2;
     private int filterMaxLen = 12;
-    private char filterStartLetter = 0; // 0 means ALL
+    private char filterStartLetter = 0;
 
     private int practiceLoadGen = 0;
     private boolean showQCodesSubTab = true;
@@ -310,8 +334,16 @@ public class MainActivity extends Activity {
     private String currentTargetWord = "";
     private int streakCount = 0;
 
+    // Iambic Paddle State
+    private boolean ditHeld = false;
+    private boolean dahHeld = false;
+    private boolean ditMemory = false;
+    private boolean dahMemory = false;
+    private boolean iambicRunning = false;
+    private char lastIambicElement = 0;
+
     // Listen Mode State
-    private boolean listenWordMode = true; // true = Word, false = Letter
+    private boolean listenWordMode = true;
     private int listenWpm = DEFAULT_LISTEN_WPM;
     private int listenStreak = 0;
     private int listenLoadGen = 0;
@@ -328,9 +360,7 @@ public class MainActivity extends Activity {
 
     private final Runnable decodeLetterRunnable = new Runnable() {
         @Override
-        public void run() {
-            decodeCurrentSequence();
-        }
+        public void run() { decodeCurrentSequence(); }
     };
 
     private final Runnable insertSpaceRunnable = new Runnable() {
@@ -365,9 +395,24 @@ public class MainActivity extends Activity {
     private final Runnable stopPreviewBeepRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!isKeyDown && !isPlayingAudio) {
+            if (!isKeyDown && !iambicRunning && !isPlayingAudio) {
                 setToneActive(false);
             }
+        }
+    };
+
+    private final Runnable iambicEndToneRunnable = new Runnable() {
+        @Override
+        public void run() {
+            setToneActive(false);
+            cancelVibratorAsync();
+        }
+    };
+
+    private final Runnable iambicNextRunnable = new Runnable() {
+        @Override
+        public void run() {
+            scheduleNextIambicOrFinish();
         }
     };
 
@@ -386,14 +431,18 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        isDarkMode = prefs.getBoolean("darkMode", true);
+        setTheme(isDarkMode ? android.R.style.Theme_Holo_NoActionBar : android.R.style.Theme_Holo_Light_NoActionBar);
+
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
 
         loadPreferencesAndData();
+        computeThemePalette();
         bindViews();
         setupListeners();
 
@@ -409,14 +458,20 @@ public class MainActivity extends Activity {
         }
 
         cbVibrate.setChecked(vibrateEnabled);
+        cbSwapPaddles.setChecked(swapPaddles);
         sbToneFreq.setProgress((toneFrequencyHz - MIN_FREQ_HZ) / 10);
         updateToneFreqLabel();
         sbListenWpm.setProgress(listenWpm - MIN_LISTEN_WPM);
         updateListenWpmLabel();
-        updateSpeedButton();
         updateFilterButtons();
         updateWordSourceButtons();
         updateListenModeButton();
+
+        applyThemeToViews();
+        updateSpeedSettingsUi();
+        updateKeyerSettingsUi();
+        updateThemeSettingsUi();
+        applyPaddleLabels();
         applyTabUi();
         updateLiveMorseDisplay();
         updateFreeDecodedDisplay();
@@ -447,11 +502,12 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         stopPlayback();
+        stopIambicKeyer();
         handler.removeCallbacks(stopPreviewBeepRunnable);
         setToneActive(false);
         cancelVibratorAsync();
         isKeyDown = false;
-        updateKeyVisual(false);
+        updateStraightKeyVisual(false);
         handler.removeCallbacks(decodeLetterRunnable);
         handler.removeCallbacks(insertSpaceRunnable);
         handler.removeCallbacks(loadNextWordRunnable);
@@ -482,18 +538,17 @@ public class MainActivity extends Activity {
 
     private void loadPreferencesAndData() {
         speedIndex = prefs.getInt("speedIndex", 1);
-        if (speedIndex < 0 || speedIndex >= SPEED_WPMS.length) {
-            speedIndex = 1;
-        }
+        if (speedIndex < 0 || speedIndex >= SPEED_WPMS.length) speedIndex = 1;
+
         vibrateEnabled = prefs.getBoolean("vibrateEnabled", true);
+        iambicMode = prefs.getBoolean("iambicMode", false);
+        swapPaddles = prefs.getBoolean("swapPaddles", false);
+
         toneFrequencyHz = prefs.getInt("toneFrequencyHz", DEFAULT_FREQ_HZ);
-        if (toneFrequencyHz < MIN_FREQ_HZ || toneFrequencyHz > 1200) {
-            toneFrequencyHz = DEFAULT_FREQ_HZ;
-        }
+        if (toneFrequencyHz < MIN_FREQ_HZ || toneFrequencyHz > 1200) toneFrequencyHz = DEFAULT_FREQ_HZ;
+
         listenWpm = prefs.getInt("listenWpm", DEFAULT_LISTEN_WPM);
-        if (listenWpm < MIN_LISTEN_WPM || listenWpm > 35) {
-            listenWpm = DEFAULT_LISTEN_WPM;
-        }
+        if (listenWpm < MIN_LISTEN_WPM || listenWpm > 35) listenWpm = DEFAULT_LISTEN_WPM;
         listenWordMode = prefs.getBoolean("listenWordMode", true);
 
         filterMinLen = prefs.getInt("filterMinLen", 2);
@@ -507,39 +562,93 @@ public class MainActivity extends Activity {
 
         customWordCount = prefs.getLong("customWordCount", 0L);
         useCustomWords = prefs.getBoolean("useCustomWords", false);
-        if (useCustomWords && !hasCustomWordsFile()) {
-            useCustomWords = false;
-        }
+        if (useCustomWords && !hasCustomWordsFile()) useCustomWords = false;
+
         loadHistoryFromPrefs();
     }
 
+    private void computeThemePalette() {
+        if (isDarkMode) {
+            cAccentBlue = Color.parseColor("#33B5E5");
+            cAmber = Color.parseColor("#FFBB33");
+            cGreen = Color.parseColor("#99CC00");
+            cRed = Color.parseColor("#FF4444");
+            cPrimaryText = Color.parseColor("#FFFFFF");
+            cSecondaryText = Color.parseColor("#AAAAAA");
+            cPanelBg = Color.parseColor("#141414");
+            cSubBg = Color.parseColor("#0B0B0B");
+            cRowBg = Color.parseColor("#1B1B1B");
+            cDivider = Color.parseColor("#282828");
+            cNeutralBtnBg = Color.parseColor("#222222");
+            cNeutralBtnText = Color.parseColor("#EEEEEE");
+            cBlueBtnBg = Color.parseColor("#1E2B30");
+            cRedBtnBg = Color.parseColor("#2D1B1B");
+            cGreenBtnBg = Color.parseColor("#19301A");
+            cKeyIdle = Color.parseColor("#007799");
+            cKeyAltIdle = Color.parseColor("#005577");
+            cTabOffText = Color.parseColor("#888888");
+            cTabOffLine = Color.parseColor("#222222");
+        } else {
+            cAccentBlue = Color.parseColor("#0099CC");
+            cAmber = Color.parseColor("#D98200");
+            cGreen = Color.parseColor("#558B00");
+            cRed = Color.parseColor("#CC0000");
+            cPrimaryText = Color.parseColor("#111111");
+            cSecondaryText = Color.parseColor("#555555");
+            cPanelBg = Color.parseColor("#FFFFFF");
+            cSubBg = Color.parseColor("#ECECEC");
+            cRowBg = Color.parseColor("#F5F5F5");
+            cDivider = Color.parseColor("#D0D0D0");
+            cNeutralBtnBg = Color.parseColor("#E0E0E0");
+            cNeutralBtnText = Color.parseColor("#111111");
+            cBlueBtnBg = Color.parseColor("#D9EFF7");
+            cRedBtnBg = Color.parseColor("#F7DCDC");
+            cGreenBtnBg = Color.parseColor("#E3F2D6");
+            cKeyIdle = Color.parseColor("#0099CC");
+            cKeyAltIdle = Color.parseColor("#0077AA");
+            cTabOffText = Color.parseColor("#666666");
+            cTabOffLine = Color.parseColor("#CCCCCC");
+        }
+    }
+
     private void bindViews() {
+        rootLayout = (LinearLayout) findViewById(R.id.rootLayout);
+        tabBarLayout = (LinearLayout) findViewById(R.id.tabBarLayout);
+        divTab1 = findViewById(R.id.divTab1);
+        divTab2 = findViewById(R.id.divTab2);
+        divTab3 = findViewById(R.id.divTab3);
+        divTab4 = findViewById(R.id.divTab4);
+        divTab5 = findViewById(R.id.divTab5);
+        divMainTop = findViewById(R.id.divMainTop);
+
         btnTabFree = (Button) findViewById(R.id.btnTabFree);
         btnTabPractice = (Button) findViewById(R.id.btnTabPractice);
         btnTabListen = (Button) findViewById(R.id.btnTabListen);
         btnTabHistory = (Button) findViewById(R.id.btnTabHistory);
         btnTabQCodes = (Button) findViewById(R.id.btnTabQCodes);
+        btnTabSettings = (Button) findViewById(R.id.btnTabSettings);
+
         indTabFree = findViewById(R.id.indTabFree);
         indTabPractice = findViewById(R.id.indTabPractice);
         indTabListen = findViewById(R.id.indTabListen);
         indTabHistory = findViewById(R.id.indTabHistory);
         indTabQCodes = findViewById(R.id.indTabQCodes);
-
-        btnSpeed = (Button) findViewById(R.id.btnSpeed);
-        cbVibrate = (CheckBox) findViewById(R.id.cbVibrate);
-        tvToneFreq = (TextView) findViewById(R.id.tvToneFreq);
-        sbToneFreq = (SeekBar) findViewById(R.id.sbToneFreq);
+        indTabSettings = findViewById(R.id.indTabSettings);
 
         layoutLiveMorse = (LinearLayout) findViewById(R.id.layoutLiveMorse);
-        tvLiveMorse = (TextView) findViewById(R.id.tvLiveMorse);
+        tvLiveHeader = (TextView) findViewById(R.id.tvLiveHeader);
         tvLiveHint = (TextView) findViewById(R.id.tvLiveHint);
+        tvLiveMorse = (TextView) findViewById(R.id.tvLiveMorse);
 
         layoutFreeKey = (LinearLayout) findViewById(R.id.layoutFreeKey);
         layoutPractice = (LinearLayout) findViewById(R.id.layoutPractice);
         layoutListen = (LinearLayout) findViewById(R.id.layoutListen);
         layoutHistory = (LinearLayout) findViewById(R.id.layoutHistory);
         layoutQCodes = (LinearLayout) findViewById(R.id.layoutQCodes);
+        layoutSettings = (ScrollView) findViewById(R.id.layoutSettings);
 
+        divFree = findViewById(R.id.divFree);
+        tvFreeHeader = (TextView) findViewById(R.id.tvFreeHeader);
         scrollDecoded = (ScrollView) findViewById(R.id.scrollDecoded);
         tvDecodedText = (TextView) findViewById(R.id.tvDecodedText);
         btnFreePlay = (Button) findViewById(R.id.btnFreePlay);
@@ -549,8 +658,11 @@ public class MainActivity extends Activity {
         btnFreeSave = (Button) findViewById(R.id.btnFreeSave);
         btnFreeClear = (Button) findViewById(R.id.btnFreeClear);
 
+        divPractice = findViewById(R.id.divPractice);
         tvStreak = (TextView) findViewById(R.id.tvStreak);
+        tvTargetLabel = (TextView) findViewById(R.id.tvTargetLabel);
         tvTargetWord = (TextView) findViewById(R.id.tvTargetWord);
+        tvInputLabel = (TextView) findViewById(R.id.tvInputLabel);
         tvPracticeInput = (TextView) findViewById(R.id.tvPracticeInput);
         tvPracticeFeedback = (TextView) findViewById(R.id.tvPracticeFeedback);
         btnPracticeFilter = (Button) findViewById(R.id.btnPracticeFilter);
@@ -559,6 +671,8 @@ public class MainActivity extends Activity {
         btnClearPractice = (Button) findViewById(R.id.btnClearPractice);
         btnSkipWord = (Button) findViewById(R.id.btnSkipWord);
 
+        layoutListenWpmBar = (LinearLayout) findViewById(R.id.layoutListenWpmBar);
+        divListen = findViewById(R.id.divListen);
         tvListenStreak = (TextView) findViewById(R.id.tvListenStreak);
         tvListenWpm = (TextView) findViewById(R.id.tvListenWpm);
         tvListenStatus = (TextView) findViewById(R.id.tvListenStatus);
@@ -573,6 +687,7 @@ public class MainActivity extends Activity {
         btnListenCheck = (Button) findViewById(R.id.btnListenCheck);
         btnListenReveal = (Button) findViewById(R.id.btnListenReveal);
 
+        divHistory = findViewById(R.id.divHistory);
         tvHistoryCount = (TextView) findViewById(R.id.tvHistoryCount);
         btnClearHistory = (Button) findViewById(R.id.btnClearHistory);
         containerHistory = (LinearLayout) findViewById(R.id.containerHistory);
@@ -580,42 +695,194 @@ public class MainActivity extends Activity {
         btnSubQCodes = (Button) findViewById(R.id.btnSubQCodes);
         btnSubMorse = (Button) findViewById(R.id.btnSubMorse);
         etSearchRef = (EditText) findViewById(R.id.etSearchRef);
+        tvRefHint = (TextView) findViewById(R.id.tvRefHint);
         containerRef = (LinearLayout) findViewById(R.id.containerRef);
+
+        tvSetSecAudio = (TextView) findViewById(R.id.tvSetSecAudio);
+        tvToneFreq = (TextView) findViewById(R.id.tvToneFreq);
+        tvSetSecKeyer = (TextView) findViewById(R.id.tvSetSecKeyer);
+        tvSetSpeedLabel = (TextView) findViewById(R.id.tvSetSpeedLabel);
+        tvSetSecTheme = (TextView) findViewById(R.id.tvSetSecTheme);
+        tvSetSecDict = (TextView) findViewById(R.id.tvSetSecDict);
+        cardSetAudio = (LinearLayout) findViewById(R.id.cardSetAudio);
+        cardSetKeyer = (LinearLayout) findViewById(R.id.cardSetKeyer);
+        cardSetTheme = (LinearLayout) findViewById(R.id.cardSetTheme);
+        cardSetDict = (LinearLayout) findViewById(R.id.cardSetDict);
+        btnTestTone = (Button) findViewById(R.id.btnTestTone);
+        sbToneFreq = (SeekBar) findViewById(R.id.sbToneFreq);
+        cbVibrate = (CheckBox) findViewById(R.id.cbVibrate);
+        btnKeyerStraight = (Button) findViewById(R.id.btnKeyerStraight);
+        btnKeyerIambic = (Button) findViewById(R.id.btnKeyerIambic);
+        cbSwapPaddles = (CheckBox) findViewById(R.id.cbSwapPaddles);
+        btnWpm10 = (Button) findViewById(R.id.btnWpm10);
+        btnWpm15 = (Button) findViewById(R.id.btnWpm15);
+        btnWpm20 = (Button) findViewById(R.id.btnWpm20);
+        btnThemeDark = (Button) findViewById(R.id.btnThemeDark);
+        btnThemeLight = (Button) findViewById(R.id.btnThemeLight);
+        btnSetDictSource = (Button) findViewById(R.id.btnSetDictSource);
+        btnSetFilters = (Button) findViewById(R.id.btnSetFilters);
+
         btnMorseKey = (Button) findViewById(R.id.btnMorseKey);
+        layoutIambicPaddles = (LinearLayout) findViewById(R.id.layoutIambicPaddles);
+        btnPaddleLeft = (Button) findViewById(R.id.btnPaddleLeft);
+        btnPaddleRight = (Button) findViewById(R.id.btnPaddleRight);
 
         btnMorseKey.setSoundEffectsEnabled(false);
         btnMorseKey.setHapticFeedbackEnabled(false);
+        btnPaddleLeft.setSoundEffectsEnabled(false);
+        btnPaddleLeft.setHapticFeedbackEnabled(false);
+        btnPaddleRight.setSoundEffectsEnabled(false);
+        btnPaddleRight.setHapticFeedbackEnabled(false);
+    }
+
+    private void applyThemeToViews() {
+        rootLayout.setBackgroundColor(isDarkMode ? Color.BLACK : Color.parseColor("#E5E5E5"));
+        tabBarLayout.setBackgroundColor(isDarkMode ? Color.parseColor("#111111") : Color.parseColor("#F5F5F5"));
+
+        divTab1.setBackgroundColor(cDivider);
+        divTab2.setBackgroundColor(cDivider);
+        divTab3.setBackgroundColor(cDivider);
+        divTab4.setBackgroundColor(cDivider);
+        divTab5.setBackgroundColor(cDivider);
+        divMainTop.setBackgroundColor(cDivider);
+
+        layoutLiveMorse.setBackgroundColor(cPanelBg);
+        tvLiveHeader.setTextColor(cAccentBlue);
+        tvLiveMorse.setTextColor(cAmber);
+
+        layoutFreeKey.setBackgroundColor(cPanelBg);
+        tvFreeHeader.setTextColor(cAccentBlue);
+        divFree.setBackgroundColor(cDivider);
+        tvDecodedText.setTextColor(cPrimaryText);
+        tvDecodedText.setHintTextColor(cSecondaryText);
+        btnFreePlay.setBackgroundColor(cBlueBtnBg);
+        btnFreePlay.setTextColor(cAccentBlue);
+        btnFreeCopy.setBackgroundColor(cNeutralBtnBg);
+        btnFreeCopy.setTextColor(cNeutralBtnText);
+        btnFreeSpace.setBackgroundColor(cNeutralBtnBg);
+        btnFreeSpace.setTextColor(cNeutralBtnText);
+        btnFreeBksp.setBackgroundColor(cNeutralBtnBg);
+        btnFreeBksp.setTextColor(cNeutralBtnText);
+        btnFreeSave.setBackgroundColor(cGreenBtnBg);
+        btnFreeSave.setTextColor(cGreen);
+        btnFreeClear.setBackgroundColor(cRedBtnBg);
+        btnFreeClear.setTextColor(cRed);
+
+        layoutPractice.setBackgroundColor(cPanelBg);
+        divPractice.setBackgroundColor(cDivider);
+        tvStreak.setTextColor(cGreen);
+        btnPracticeFilter.setBackgroundColor(cNeutralBtnBg);
+        btnPracticeFilter.setTextColor(cAmber);
+        btnWordSource.setBackgroundColor(cBlueBtnBg);
+        btnWordSource.setTextColor(cAccentBlue);
+        tvTargetLabel.setTextColor(cSecondaryText);
+        tvTargetWord.setTextColor(cPrimaryText);
+        tvInputLabel.setTextColor(cSecondaryText);
+        tvPracticeInput.setTextColor(cAccentBlue);
+        tvPracticeInput.setHintTextColor(cSecondaryText);
+        btnPracticePlay.setBackgroundColor(cBlueBtnBg);
+        btnPracticePlay.setTextColor(cAccentBlue);
+        btnClearPractice.setBackgroundColor(cRedBtnBg);
+        btnClearPractice.setTextColor(cRed);
+        btnSkipWord.setBackgroundColor(cNeutralBtnBg);
+        btnSkipWord.setTextColor(cNeutralBtnText);
+
+        layoutListen.setBackgroundColor(cPanelBg);
+        tvListenStreak.setTextColor(cGreen);
+        btnListenMode.setBackgroundColor(isDarkMode ? Color.parseColor("#006688") : Color.parseColor("#0099CC"));
+        btnListenFilter.setBackgroundColor(cNeutralBtnBg);
+        btnListenFilter.setTextColor(cAmber);
+        btnListenSource.setBackgroundColor(cBlueBtnBg);
+        btnListenSource.setTextColor(cAccentBlue);
+        layoutListenWpmBar.setBackgroundColor(cSubBg);
+        tvListenWpm.setTextColor(cAccentBlue);
+        divListen.setBackgroundColor(cDivider);
+        tvListenStatus.setTextColor(cSecondaryText);
+        tvListenDisplay.setTextColor(cAmber);
+        etListenAnswer.setBackgroundColor(cSubBg);
+        etListenAnswer.setTextColor(cPrimaryText);
+        etListenAnswer.setHintTextColor(cSecondaryText);
+        btnListenPlay.setBackgroundColor(cBlueBtnBg);
+        btnListenPlay.setTextColor(cAccentBlue);
+        btnListenCheck.setBackgroundColor(cGreenBtnBg);
+        btnListenCheck.setTextColor(cGreen);
+        btnListenReveal.setBackgroundColor(cNeutralBtnBg);
+        btnListenReveal.setTextColor(cNeutralBtnText);
+
+        layoutHistory.setBackgroundColor(cPanelBg);
+        tvHistoryCount.setTextColor(cAccentBlue);
+        btnClearHistory.setBackgroundColor(cRedBtnBg);
+        btnClearHistory.setTextColor(cRed);
+        divHistory.setBackgroundColor(cDivider);
+
+        layoutQCodes.setBackgroundColor(cPanelBg);
+        etSearchRef.setBackgroundColor(cSubBg);
+        etSearchRef.setTextColor(cPrimaryText);
+        etSearchRef.setHintTextColor(cSecondaryText);
+        tvRefHint.setTextColor(cSecondaryText);
+
+        layoutSettings.setBackgroundColor(cPanelBg);
+        tvSetSecAudio.setTextColor(cAccentBlue);
+        tvSetSecKeyer.setTextColor(cAccentBlue);
+        tvSetSecTheme.setTextColor(cAccentBlue);
+        tvSetSecDict.setTextColor(cAccentBlue);
+        cardSetAudio.setBackgroundColor(cRowBg);
+        cardSetKeyer.setBackgroundColor(cRowBg);
+        cardSetTheme.setBackgroundColor(cRowBg);
+        cardSetDict.setBackgroundColor(cRowBg);
+        tvToneFreq.setTextColor(cAmber);
+        btnTestTone.setBackgroundColor(cBlueBtnBg);
+        btnTestTone.setTextColor(cAccentBlue);
+        cbVibrate.setTextColor(cPrimaryText);
+        cbSwapPaddles.setTextColor(cPrimaryText);
+        tvSetSpeedLabel.setTextColor(cSecondaryText);
+        btnSetDictSource.setBackgroundColor(cBlueBtnBg);
+        btnSetDictSource.setTextColor(cAccentBlue);
+        btnSetFilters.setBackgroundColor(cNeutralBtnBg);
+        btnSetFilters.setTextColor(cAmber);
+
+        updateStraightKeyVisual(false);
+        updatePaddleVisual(true, false);
+        updatePaddleVisual(false, false);
     }
 
     private void setupListeners() {
         btnTabFree.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { switchTab(TAB_FREE); }
+            @Override public void onClick(View v) { switchTab(TAB_FREE); }
         });
         btnTabPractice.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { switchTab(TAB_PRACTICE); }
+            @Override public void onClick(View v) { switchTab(TAB_PRACTICE); }
         });
         btnTabListen.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { switchTab(TAB_LISTEN); }
+            @Override public void onClick(View v) { switchTab(TAB_LISTEN); }
         });
         btnTabHistory.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { switchTab(TAB_HISTORY); }
+            @Override public void onClick(View v) { switchTab(TAB_HISTORY); }
         });
         btnTabQCodes.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { switchTab(TAB_QCODES); }
+            @Override public void onClick(View v) { switchTab(TAB_QCODES); }
+        });
+        btnTabSettings.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchTab(TAB_SETTINGS); }
         });
 
-        btnSpeed.setOnClickListener(new View.OnClickListener() {
+        // SETTINGS LISTENERS
+        sbToneFreq.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
-            public void onClick(View v) {
-                speedIndex = (speedIndex + 1) % SPEED_WPMS.length;
-                prefs.edit().putInt("speedIndex", speedIndex).apply();
-                updateSpeedButton();
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                toneFrequencyHz = MIN_FREQ_HZ + (progress * 10);
+                updateToneFreqLabel();
             }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                prefs.edit().putInt("toneFrequencyHz", toneFrequencyHz).apply();
+                playPreviewBeep();
+            }
+        });
+
+        btnTestTone.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { playPreviewBeep(); }
         });
 
         cbVibrate.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -623,42 +890,63 @@ public class MainActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 vibrateEnabled = isChecked;
                 prefs.edit().putBoolean("vibrateEnabled", isChecked).apply();
-                if (!isChecked) {
-                    cancelVibratorAsync();
-                }
+                if (!isChecked) cancelVibratorAsync();
             }
         });
 
-        sbToneFreq.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        btnKeyerStraight.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                toneFrequencyHz = MIN_FREQ_HZ + (progress * 10);
-                updateToneFreqLabel();
+            public void onClick(View v) {
+                setKeyerMode(false);
             }
+        });
 
+        btnKeyerIambic.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                prefs.edit().putInt("toneFrequencyHz", toneFrequencyHz).apply();
-                if (!isKeyDown && !isPlayingAudio) {
-                    handler.removeCallbacks(stopPreviewBeepRunnable);
-                    setToneActive(true);
-                    handler.postDelayed(stopPreviewBeepRunnable, 120L);
-                }
+            public void onClick(View v) {
+                setKeyerMode(true);
             }
+        });
+
+        cbSwapPaddles.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                swapPaddles = isChecked;
+                prefs.edit().putBoolean("swapPaddles", isChecked).apply();
+                applyPaddleLabels();
+            }
+        });
+
+        btnWpm10.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setKeyingSpeed(0); }
+        });
+        btnWpm15.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setKeyingSpeed(1); }
+        });
+        btnWpm20.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setKeyingSpeed(2); }
+        });
+
+        btnThemeDark.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchHoloTheme(true); }
+        });
+        btnThemeLight.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { switchHoloTheme(false); }
+        });
+
+        btnSetDictSource.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showWordSourceDialog(); }
+        });
+        btnSetFilters.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showPracticeFiltersDialog(); }
         });
 
         // FREE KEY LISTENERS
         btnFreePlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (isPlayingAudio) {
-                    stopPlayback();
-                } else {
-                    playMorseForText(freeDecodedBuffer.toString(), PLAYBACK_UNITS[speedIndex], btnFreePlay, "PLAY");
-                }
+                if (isPlayingAudio) stopPlayback();
+                else playMorseForText(freeDecodedBuffer.toString(), PLAYBACK_UNITS[speedIndex], btnFreePlay, "PLAY");
             }
         });
 
@@ -666,11 +954,8 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 String msg = freeDecodedBuffer.toString().trim();
-                if (msg.length() == 0) {
-                    showToast("Nothing to copy");
-                    return;
-                }
-                copyToClipboard(msg);
+                if (msg.length() == 0) showToast("Nothing to copy");
+                else copyToClipboard(msg);
             }
         });
 
@@ -679,9 +964,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 handler.removeCallbacks(decodeLetterRunnable);
                 handler.removeCallbacks(insertSpaceRunnable);
-                if (currentMorseBuffer.length() > 0) {
-                    decodeCurrentSequence();
-                }
+                if (currentMorseBuffer.length() > 0) decodeCurrentSequence();
                 freeDecodedBuffer.append(' ');
                 updateFreeDecodedDisplay();
             }
@@ -707,9 +990,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 handler.removeCallbacks(decodeLetterRunnable);
                 handler.removeCallbacks(insertSpaceRunnable);
-                if (currentMorseBuffer.length() > 0) {
-                    decodeCurrentSequence();
-                }
+                if (currentMorseBuffer.length() > 0) decodeCurrentSequence();
                 String msg = freeDecodedBuffer.toString().trim();
                 if (msg.length() == 0) {
                     showToast("Type a message first");
@@ -724,6 +1005,7 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 stopPlayback();
+                stopIambicKeyer();
                 handler.removeCallbacks(decodeLetterRunnable);
                 handler.removeCallbacks(insertSpaceRunnable);
                 currentMorseBuffer.setLength(0);
@@ -733,32 +1015,25 @@ public class MainActivity extends Activity {
             }
         });
 
-        // KEYING PRACTICE LISTENERS
+        // PRACTICE LISTENERS
         btnPracticeFilter.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { showPracticeFiltersDialog(); }
+            @Override public void onClick(View v) { showPracticeFiltersDialog(); }
         });
-
         btnWordSource.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { showWordSourceDialog(); }
+            @Override public void onClick(View v) { showWordSourceDialog(); }
         });
-
         btnPracticePlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (isPlayingAudio) {
-                    stopPlayback();
-                } else {
-                    playMorseForText(currentTargetWord, PLAYBACK_UNITS[speedIndex], btnPracticePlay, "HEAR WORD");
-                }
+                if (isPlayingAudio) stopPlayback();
+                else playMorseForText(currentTargetWord, PLAYBACK_UNITS[speedIndex], btnPracticePlay, "HEAR WORD");
             }
         });
-
         btnClearPractice.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (isTransitioningWord) return;
+                stopIambicKeyer();
                 handler.removeCallbacks(decodeLetterRunnable);
                 handler.removeCallbacks(insertSpaceRunnable);
                 currentMorseBuffer.setLength(0);
@@ -768,11 +1043,11 @@ public class MainActivity extends Activity {
                 updatePracticeDisplay();
             }
         });
-
         btnSkipWord.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 stopPlayback();
+                stopIambicKeyer();
                 handler.removeCallbacks(decodeLetterRunnable);
                 handler.removeCallbacks(insertSpaceRunnable);
                 handler.removeCallbacks(loadNextWordRunnable);
@@ -794,49 +1069,34 @@ public class MainActivity extends Activity {
                 loadNextListenTarget(true);
             }
         });
-
         btnListenFilter.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { showPracticeFiltersDialog(); }
+            @Override public void onClick(View v) { showPracticeFiltersDialog(); }
         });
-
         btnListenSource.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { showWordSourceDialog(); }
+            @Override public void onClick(View v) { showWordSourceDialog(); }
         });
-
         sbListenWpm.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 listenWpm = MIN_LISTEN_WPM + progress;
                 updateListenWpmLabel();
             }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
                 prefs.edit().putInt("listenWpm", listenWpm).apply();
             }
         });
-
         btnListenPlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (isPlayingAudio) {
-                    stopPlayback();
-                } else {
-                    playListenTarget();
-                }
+                if (isPlayingAudio) stopPlayback();
+                else playListenTarget();
             }
         });
-
         btnListenCheck.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { checkListenAnswer(); }
+            @Override public void onClick(View v) { checkListenAnswer(); }
         });
-
         btnListenReveal.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -846,8 +1106,8 @@ public class MainActivity extends Activity {
                     listenStreak = 0;
                     tvListenStreak.setText("STREAK: 0");
                     tvListenDisplay.setText(currentListenTarget);
-                    tvListenDisplay.setTextColor(HOLO_BLUE);
-                    tvListenFeedback.setTextColor(HOLO_AMBER);
+                    tvListenDisplay.setTextColor(cAccentBlue);
+                    tvListenFeedback.setTextColor(cAmber);
                     tvListenFeedback.setText(encodeToMorsePreview(currentListenTarget));
                     btnListenReveal.setText("NEXT");
                 } else {
@@ -855,7 +1115,6 @@ public class MainActivity extends Activity {
                 }
             }
         });
-
         etListenAnswer.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -889,45 +1148,25 @@ public class MainActivity extends Activity {
                         .show();
             }
         });
-
         btnSubQCodes.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showQCodesSubTab = true;
-                renderReferenceList();
-            }
+            @Override public void onClick(View v) { showQCodesSubTab = true; renderReferenceList(); }
         });
-
         btnSubMorse.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showQCodesSubTab = false;
-                renderReferenceList();
-            }
+            @Override public void onClick(View v) { showQCodesSubTab = false; renderReferenceList(); }
         });
-
         etSearchRef.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                renderReferenceList();
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {}
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { renderReferenceList(); }
+            @Override public void afterTextChanged(Editable s) {}
         });
 
-        // MORSE KEY TOUCH LISTENER
+        // STRAIGHT MORSE KEY (KERNEL TIMESTAMP + ZERO-LAG)
         btnMorseKey.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
-                    if (v.getParent() != null) {
-                        v.getParent().requestDisallowInterceptTouchEvent(true);
-                    }
+                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
                     if (!isKeyDown && !isTransitioningWord) {
                         stopPlayback();
                         handler.removeCallbacks(stopPreviewBeepRunnable);
@@ -936,7 +1175,7 @@ public class MainActivity extends Activity {
                         handler.removeCallbacks(insertSpaceRunnable);
                         setToneActive(true);
                         startVibrateAsync();
-                        updateKeyVisual(true);
+                        updateStraightKeyVisual(true);
                     }
                     return true;
                 } else if (action == MotionEvent.ACTION_UP) {
@@ -944,7 +1183,7 @@ public class MainActivity extends Activity {
                         isKeyDown = false;
                         setToneActive(false);
                         cancelVibratorAsync();
-                        updateKeyVisual(false);
+                        updateStraightKeyVisual(false);
 
                         long duration = event.getEventTime() - event.getDownTime();
                         char symbol = (duration < DOT_THRESHOLDS[speedIndex]) ? '.' : '-';
@@ -960,18 +1199,167 @@ public class MainActivity extends Activity {
                         isKeyDown = false;
                         setToneActive(false);
                         cancelVibratorAsync();
-                        updateKeyVisual(false);
+                        updateStraightKeyVisual(false);
                     }
                     return true;
                 }
                 return false;
             }
         });
+
+        // DUAL IAMBIC PADDLES (MULTI-TOUCH + ZERO-LAG)
+        btnPaddleLeft.setOnTouchListener(createPaddleTouchListener(true));
+        btnPaddleRight.setOnTouchListener(createPaddleTouchListener(false));
+    }
+
+    private View.OnTouchListener createPaddleTouchListener(final boolean isLeftPaddle) {
+        return new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                int action = event.getActionMasked();
+                boolean isDit = isLeftPaddle ? !swapPaddles : swapPaddles;
+
+                if (action == MotionEvent.ACTION_DOWN) {
+                    if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                    if (!isTransitioningWord) {
+                        stopPlayback();
+                        handler.removeCallbacks(stopPreviewBeepRunnable);
+                        handler.removeCallbacks(decodeLetterRunnable);
+                        handler.removeCallbacks(insertSpaceRunnable);
+
+                        if (isDit) {
+                            ditHeld = true;
+                            ditMemory = true;
+                        } else {
+                            dahHeld = true;
+                            dahMemory = true;
+                        }
+                        updatePaddleVisual(isLeftPaddle, true);
+
+                        if (!iambicRunning) {
+                            scheduleNextIambicOrFinish();
+                        }
+                    }
+                    return true;
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (isDit) {
+                        ditHeld = false;
+                    } else {
+                        dahHeld = false;
+                    }
+                    updatePaddleVisual(isLeftPaddle, false);
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
+
+    private void scheduleNextIambicOrFinish() {
+        char next = 0;
+        if (lastIambicElement == '.') {
+            if (dahHeld || dahMemory) {
+                next = '-';
+                dahMemory = false;
+            } else if (ditHeld || ditMemory) {
+                next = '.';
+                ditMemory = false;
+            }
+        } else if (lastIambicElement == '-') {
+            if (ditHeld || ditMemory) {
+                next = '.';
+                ditMemory = false;
+            } else if (dahHeld || dahMemory) {
+                next = '-';
+                dahMemory = false;
+            }
+        } else {
+            if (ditHeld || ditMemory) {
+                next = '.';
+                ditMemory = false;
+            } else if (dahHeld || dahMemory) {
+                next = '-';
+                dahMemory = false;
+            }
+        }
+
+        if (next == 0) {
+            iambicRunning = false;
+            lastIambicElement = 0;
+            if (currentMorseBuffer.length() > 0) {
+                long unitMs = PLAYBACK_UNITS[speedIndex];
+                long decodeDelay = Math.max(200L, LETTER_GAPS[speedIndex] - unitMs);
+                handler.postDelayed(decodeLetterRunnable, decodeDelay);
+                handler.postDelayed(insertSpaceRunnable, WORD_GAPS[speedIndex]);
+            }
+            return;
+        }
+
+        iambicRunning = true;
+        lastIambicElement = next;
+        currentMorseBuffer.append(next);
+        updateLiveMorseDisplay();
+
+        int unitMs = PLAYBACK_UNITS[speedIndex];
+        int toneMs = (next == '.') ? unitMs : (unitMs * 3);
+
+        setToneActive(true);
+        startVibrateAsync();
+        handler.postDelayed(iambicEndToneRunnable, toneMs);
+        handler.postDelayed(iambicNextRunnable, toneMs + unitMs);
+    }
+
+    private void stopIambicKeyer() {
+        ditHeld = false;
+        dahHeld = false;
+        ditMemory = false;
+        dahMemory = false;
+        iambicRunning = false;
+        lastIambicElement = 0;
+        handler.removeCallbacks(iambicEndToneRunnable);
+        handler.removeCallbacks(iambicNextRunnable);
+        setToneActive(false);
+        cancelVibratorAsync();
+        updatePaddleVisual(true, false);
+        updatePaddleVisual(false, false);
+    }
+
+    private void playPreviewBeep() {
+        if (!isKeyDown && !iambicRunning && !isPlayingAudio) {
+            handler.removeCallbacks(stopPreviewBeepRunnable);
+            setToneActive(true);
+            handler.postDelayed(stopPreviewBeepRunnable, 130L);
+        }
+    }
+
+    private void setKeyerMode(boolean iambic) {
+        if (iambicMode == iambic) return;
+        stopIambicKeyer();
+        isKeyDown = false;
+        setToneActive(false);
+        cancelVibratorAsync();
+        iambicMode = iambic;
+        prefs.edit().putBoolean("iambicMode", iambic).apply();
+        updateKeyerSettingsUi();
+        applyTabUi();
+    }
+
+    private void setKeyingSpeed(int newIndex) {
+        speedIndex = newIndex;
+        prefs.edit().putInt("speedIndex", speedIndex).apply();
+        updateSpeedSettingsUi();
+    }
+
+    private void switchHoloTheme(boolean dark) {
+        if (isDarkMode == dark) return;
+        prefs.edit().putBoolean("darkMode", dark).apply();
+        recreate();
     }
 
     private void switchTab(int newTab) {
         if (activeTab == newTab) return;
         stopPlayback();
+        stopIambicKeyer();
         handler.removeCallbacks(decodeLetterRunnable);
         handler.removeCallbacks(insertSpaceRunnable);
         handler.removeCallbacks(loadNextWordRunnable);
@@ -996,31 +1384,72 @@ public class MainActivity extends Activity {
         styleTab(btnTabListen, indTabListen, activeTab == TAB_LISTEN);
         styleTab(btnTabHistory, indTabHistory, activeTab == TAB_HISTORY);
         styleTab(btnTabQCodes, indTabQCodes, activeTab == TAB_QCODES);
+        styleTab(btnTabSettings, indTabSettings, activeTab == TAB_SETTINGS);
 
         layoutFreeKey.setVisibility(activeTab == TAB_FREE ? View.VISIBLE : View.GONE);
         layoutPractice.setVisibility(activeTab == TAB_PRACTICE ? View.VISIBLE : View.GONE);
         layoutListen.setVisibility(activeTab == TAB_LISTEN ? View.VISIBLE : View.GONE);
         layoutHistory.setVisibility(activeTab == TAB_HISTORY ? View.VISIBLE : View.GONE);
         layoutQCodes.setVisibility(activeTab == TAB_QCODES ? View.VISIBLE : View.GONE);
+        layoutSettings.setVisibility(activeTab == TAB_SETTINGS ? View.VISIBLE : View.GONE);
 
         boolean showKeyer = (activeTab == TAB_FREE || activeTab == TAB_PRACTICE);
         layoutLiveMorse.setVisibility(showKeyer ? View.VISIBLE : View.GONE);
-        btnMorseKey.setVisibility(showKeyer ? View.VISIBLE : View.GONE);
+        btnMorseKey.setVisibility((showKeyer && !iambicMode) ? View.VISIBLE : View.GONE);
+        layoutIambicPaddles.setVisibility((showKeyer && iambicMode) ? View.VISIBLE : View.GONE);
     }
 
     private void styleTab(Button btn, View indicator, boolean active) {
-        btn.setTextColor(active ? HOLO_BLUE : HOLO_TAB_OFF_TEXT);
-        indicator.setBackgroundColor(active ? HOLO_BLUE : HOLO_TAB_OFF_LINE);
+        btn.setTextColor(active ? cAccentBlue : cTabOffText);
+        indicator.setBackgroundColor(active ? cAccentBlue : cTabOffLine);
     }
 
-    private void updateSpeedButton() {
-        btnSpeed.setText("KEY: " + SPEED_WPMS[speedIndex] + " WPM");
+    private void updateSpeedSettingsUi() {
+        styleSegmentedButton(btnWpm10, speedIndex == 0);
+        styleSegmentedButton(btnWpm15, speedIndex == 1);
+        styleSegmentedButton(btnWpm20, speedIndex == 2);
+
+        tvLiveHeader.setText("LIVE KEYING (" + SPEED_WPMS[speedIndex] + " WPM • "
+                + (iambicMode ? "IAMBIC" : "STRAIGHT") + ")");
         btnMorseKey.setText("HOLD TO KEY\nDot (< " + DOT_THRESHOLDS[speedIndex]
                 + "ms)   |   Dash (>= " + DOT_THRESHOLDS[speedIndex] + "ms)");
     }
 
+    private void updateKeyerSettingsUi() {
+        styleSegmentedButton(btnKeyerStraight, !iambicMode);
+        styleSegmentedButton(btnKeyerIambic, iambicMode);
+        cbSwapPaddles.setVisibility(iambicMode ? View.VISIBLE : View.GONE);
+        tvLiveHeader.setText("LIVE KEYING (" + SPEED_WPMS[speedIndex] + " WPM • "
+                + (iambicMode ? "IAMBIC" : "STRAIGHT") + ")");
+    }
+
+    private void updateThemeSettingsUi() {
+        styleSegmentedButton(btnThemeDark, isDarkMode);
+        styleSegmentedButton(btnThemeLight, !isDarkMode);
+    }
+
+    private void styleSegmentedButton(Button btn, boolean active) {
+        if (active) {
+            btn.setBackgroundColor(isDarkMode ? Color.parseColor("#006688") : Color.parseColor("#0099CC"));
+            btn.setTextColor(Color.WHITE);
+        } else {
+            btn.setBackgroundColor(cNeutralBtnBg);
+            btn.setTextColor(cSecondaryText);
+        }
+    }
+
+    private void applyPaddleLabels() {
+        if (!swapPaddles) {
+            btnPaddleLeft.setText("DIT\n( . )");
+            btnPaddleRight.setText("DAH\n( - )");
+        } else {
+            btnPaddleLeft.setText("DAH\n( - )");
+            btnPaddleRight.setText("DIT\n( . )");
+        }
+    }
+
     private void updateToneFreqLabel() {
-        tvToneFreq.setText("TONE: " + toneFrequencyHz + " Hz");
+        tvToneFreq.setText("TONE FREQUENCY: " + toneFrequencyHz + " Hz");
     }
 
     private void updateListenWpmLabel() {
@@ -1032,6 +1461,7 @@ public class MainActivity extends Activity {
         String label = "LEN:" + filterMinLen + "-" + filterMaxLen + " • " + startLabel;
         btnPracticeFilter.setText(label);
         btnListenFilter.setText(label);
+        btnSetFilters.setText("FILTERS (" + label + ")");
     }
 
     private void updateWordSourceButtons() {
@@ -1039,17 +1469,18 @@ public class MainActivity extends Activity {
             String compact = formatCompactCount(customWordCount);
             btnWordSource.setText("FILE (" + compact + ")");
             btnListenSource.setText("FILE (" + compact + ")");
+            btnSetDictSource.setText("DICT: FILE (" + compact + ")");
         } else {
             btnWordSource.setText("BUILT-IN");
             btnListenSource.setText("BUILT-IN");
+            btnSetDictSource.setText("DICT: BUILT-IN");
         }
     }
 
     private void updateListenModeButton() {
         btnListenMode.setText(listenWordMode ? "MODE: WORD" : "MODE: LETTER");
-        boolean showWordControls = listenWordMode;
-        btnListenFilter.setVisibility(showWordControls ? View.VISIBLE : View.GONE);
-        btnListenSource.setVisibility(showWordControls ? View.VISIBLE : View.GONE);
+        btnListenFilter.setVisibility(listenWordMode ? View.VISIBLE : View.GONE);
+        btnListenSource.setVisibility(listenWordMode ? View.VISIBLE : View.GONE);
     }
 
     private String formatCompactCount(long count) {
@@ -1089,20 +1520,20 @@ public class MainActivity extends Activity {
             handler.removeCallbacks(insertSpaceRunnable);
             streakCount++;
             isTransitioningWord = true;
-            tvPracticeInput.setTextColor(HOLO_GREEN);
-            tvPracticeFeedback.setTextColor(HOLO_GREEN);
+            tvPracticeInput.setTextColor(cGreen);
+            tvPracticeFeedback.setTextColor(cGreen);
             tvPracticeFeedback.setText("CORRECT!");
             tvStreak.setText("STREAK: " + streakCount);
             tvPracticeInput.setText(typed);
 
             handler.postDelayed(loadNextWordRunnable, NEXT_WORD_DELAY_MS);
         } else if (currentTargetWord.startsWith(typed)) {
-            tvPracticeInput.setTextColor(HOLO_BLUE);
+            tvPracticeInput.setTextColor(cAccentBlue);
             tvPracticeFeedback.setText("");
             updatePracticeDisplay();
         } else {
-            tvPracticeInput.setTextColor(HOLO_RED);
-            tvPracticeFeedback.setTextColor(HOLO_RED);
+            tvPracticeInput.setTextColor(cRed);
+            tvPracticeFeedback.setTextColor(cRed);
             tvPracticeFeedback.setText("Mismatch - tap CLEAR");
             updatePracticeDisplay();
         }
@@ -1170,9 +1601,7 @@ public class MainActivity extends Activity {
     }
 
     private char pickRandomLetter() {
-        if (filterStartLetter != 0) {
-            return filterStartLetter;
-        }
+        if (filterStartLetter != 0) return filterStartLetter;
         char c = LISTEN_LETTERS.charAt(random.nextInt(LISTEN_LETTERS.length()));
         if (currentListenTarget.length() == 1 && currentListenTarget.charAt(0) == c) {
             c = LISTEN_LETTERS.charAt(random.nextInt(LISTEN_LETTERS.length()));
@@ -1184,7 +1613,7 @@ public class MainActivity extends Activity {
         tvListenStreak.setText("STREAK: " + listenStreak);
         if (!listenWordMode) {
             tvListenStatus.setText("LISTEN & TYPE THE CHARACTER");
-            tvListenDisplay.setText("?");
+            tvListenDisplay.setText("_");
         } else {
             int len = currentListenTarget.length();
             tvListenStatus.setText("LISTEN & TYPE THE WORD (" + len + " LETTERS)");
@@ -1195,7 +1624,7 @@ public class MainActivity extends Activity {
             }
             tvListenDisplay.setText(mask.toString());
         }
-        tvListenDisplay.setTextColor(HOLO_AMBER);
+        tvListenDisplay.setTextColor(cAmber);
     }
 
     private void playListenTarget() {
@@ -1214,20 +1643,18 @@ public class MainActivity extends Activity {
 
         if (guess.equals(currentListenTarget)) {
             stopPlayback();
-            if (!listenRevealed) {
-                listenStreak++;
-            }
+            if (!listenRevealed) listenStreak++;
             isListenTransitioning = true;
             tvListenStreak.setText("STREAK: " + listenStreak);
             tvListenDisplay.setText(currentListenTarget);
-            tvListenDisplay.setTextColor(HOLO_GREEN);
-            tvListenFeedback.setTextColor(HOLO_GREEN);
+            tvListenDisplay.setTextColor(cGreen);
+            tvListenFeedback.setTextColor(cGreen);
             tvListenFeedback.setText("CORRECT!  " + encodeToMorsePreview(currentListenTarget));
             handler.postDelayed(loadNextListenRunnable, 1100L);
         } else {
             listenStreak = 0;
             tvListenStreak.setText("STREAK: 0");
-            tvListenFeedback.setTextColor(HOLO_RED);
+            tvListenFeedback.setTextColor(cRed);
             tvListenFeedback.setText("Wrong — tap PLAY to listen again or REVEAL");
         }
     }
@@ -1237,7 +1664,7 @@ public class MainActivity extends Activity {
     private void loadRandomPracticeWord() {
         final int gen = ++practiceLoadGen;
         practiceDecodedBuffer.setLength(0);
-        tvPracticeInput.setTextColor(HOLO_BLUE);
+        tvPracticeInput.setTextColor(cAccentBlue);
         tvPracticeFeedback.setText("");
 
         if (!useCustomWords || !hasCustomWordsFile()) {
@@ -1277,18 +1704,14 @@ public class MainActivity extends Activity {
 
     private boolean matchesFilters(String word) {
         int len = word.length();
-        if (len < filterMinLen || len > filterMaxLen) {
-            return false;
-        }
+        if (len < filterMinLen || len > filterMaxLen) return false;
         return filterStartLetter == 0 || word.charAt(0) == filterStartLetter;
     }
 
     private String pickBuiltinWordWithFilters(String avoidWord) {
         List<String> matches = new ArrayList<String>();
         for (String w : BUILTIN_WORDS) {
-            if (matchesFilters(w)) {
-                matches.add(w);
-            }
+            if (matchesFilters(w)) matches.add(w);
         }
         return pickFromSmallList(matches, avoidWord);
     }
@@ -1301,7 +1724,6 @@ public class MainActivity extends Activity {
         return candidate;
     }
 
-    // 2-stage dynamic search: fast random byte seeks first, then streaming scan fallback for rare filters
     private String pickFilteredWordFromFile(File file, String avoidWord) {
         RandomAccessFile raf = null;
         try {
@@ -1317,7 +1739,6 @@ public class MainActivity extends Activity {
                 return pickFromSmallList(extractMatchingWords(buf, read, false, true), avoidWord);
             }
 
-            // Stage 1: Fast random byte-offset probes
             byte[] buf = new byte[512];
             int probes = (filterStartLetter == 0) ? 20 : 35;
             for (int attempt = 0; attempt < probes; attempt++) {
@@ -1329,12 +1750,9 @@ public class MainActivity extends Activity {
 
                 List<String> matches = extractMatchingWords(buf, read, pos > 0L, pos + read >= len);
                 String picked = pickFromSmallList(matches, avoidWord);
-                if (picked != null) {
-                    return picked;
-                }
+                if (picked != null) return picked;
             }
 
-            // Stage 2: Streaming 8KB wrap-around scan (handles rare filters like 'Z' or exact lengths)
             long startPos = (long) (random.nextDouble() * len);
             List<String> collected = scanChunkRange(raf, startPos, len, 24);
             if (collected.size() < 24 && startPos > 0L) {
@@ -1364,20 +1782,14 @@ public class MainActivity extends Activity {
 
             int i = 0;
             if (skippingLeading) {
-                while (i < read && isAsciiLetter(buf[i])) {
-                    i++;
-                }
-                if (i < read) {
-                    skippingLeading = false;
-                }
+                while (i < read && isAsciiLetter(buf[i])) i++;
+                if (i < read) skippingLeading = false;
             }
 
             while (i < read) {
                 byte b = buf[i++];
                 if (isAsciiLetter(b)) {
-                    if (token.length() <= 12) {
-                        token.append((char) toUpperAscii(b));
-                    }
+                    if (token.length() <= 12) token.append((char) toUpperAscii(b));
                 } else {
                     if (token.length() >= 2 && token.length() <= 12) {
                         String word = token.toString();
@@ -1393,9 +1805,7 @@ public class MainActivity extends Activity {
 
         if (cursor >= raf.length() && token.length() >= 2 && token.length() <= 12 && results.size() < limit) {
             String word = token.toString();
-            if (matchesFilters(word)) {
-                results.add(word);
-            }
+            if (matchesFilters(word)) results.add(word);
         }
         return results;
     }
@@ -1403,26 +1813,19 @@ public class MainActivity extends Activity {
     private List<String> extractMatchingWords(byte[] buf, int length, boolean skipFirstFragment, boolean hitEof) {
         List<String> words = new ArrayList<String>();
         int idx = 0;
-
         if (skipFirstFragment) {
-            while (idx < length && isAsciiLetter(buf[idx])) {
-                idx++;
-            }
+            while (idx < length && isAsciiLetter(buf[idx])) idx++;
         }
 
         StringBuilder token = new StringBuilder(16);
         while (idx < length) {
             byte b = buf[idx++];
             if (isAsciiLetter(b)) {
-                if (token.length() <= 12) {
-                    token.append((char) toUpperAscii(b));
-                }
+                if (token.length() <= 12) token.append((char) toUpperAscii(b));
             } else {
                 if (token.length() >= 2 && token.length() <= 12) {
                     String w = token.toString();
-                    if (matchesFilters(w)) {
-                        words.add(w);
-                    }
+                    if (matchesFilters(w)) words.add(w);
                 }
                 token.setLength(0);
             }
@@ -1430,9 +1833,7 @@ public class MainActivity extends Activity {
 
         if (hitEof && token.length() >= 2 && token.length() <= 12) {
             String w = token.toString();
-            if (matchesFilters(w)) {
-                words.add(w);
-            }
+            if (matchesFilters(w)) words.add(w);
         }
         return words;
     }
@@ -1454,7 +1855,7 @@ public class MainActivity extends Activity {
         return (b >= 'a' && b <= 'z') ? (byte) (b - 32) : b;
     }
 
-    // ================= PRACTICE FILTERS DIALOG =================
+    // ================= WORD FILTERS DIALOG =================
 
     private void showPracticeFiltersDialog() {
         LinearLayout panel = new LinearLayout(this);
@@ -1463,21 +1864,21 @@ public class MainActivity extends Activity {
 
         final TextView tvMinLabel = new TextView(this);
         tvMinLabel.setText("Min Word Letters: " + filterMinLen);
-        tvMinLabel.setTextColor(Color.WHITE);
+        tvMinLabel.setTextColor(cPrimaryText);
         tvMinLabel.setTextSize(14f);
 
         final SeekBar sbMin = new SeekBar(this);
-        sbMin.setMax(10); // 2..12
+        sbMin.setMax(10);
         sbMin.setProgress(filterMinLen - 2);
 
         final TextView tvMaxLabel = new TextView(this);
         tvMaxLabel.setText("Max Word Letters: " + filterMaxLen);
-        tvMaxLabel.setTextColor(Color.WHITE);
+        tvMaxLabel.setTextColor(cPrimaryText);
         tvMaxLabel.setTextSize(14f);
         tvMaxLabel.setPadding(0, dp(10), 0, 0);
 
         final SeekBar sbMax = new SeekBar(this);
-        sbMax.setMax(10); // 2..12
+        sbMax.setMax(10);
         sbMax.setProgress(filterMaxLen - 2);
 
         sbMin.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -1485,9 +1886,7 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int minVal = progress + 2;
                 tvMinLabel.setText("Min Word Letters: " + minVal);
-                if (sbMax.getProgress() + 2 < minVal) {
-                    sbMax.setProgress(minVal - 2);
-                }
+                if (sbMax.getProgress() + 2 < minVal) sbMax.setProgress(minVal - 2);
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -1498,9 +1897,7 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int maxVal = progress + 2;
                 tvMaxLabel.setText("Max Word Letters: " + maxVal);
-                if (sbMin.getProgress() + 2 > maxVal) {
-                    sbMin.setProgress(maxVal - 2);
-                }
+                if (sbMin.getProgress() + 2 > maxVal) sbMin.setProgress(maxVal - 2);
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -1509,8 +1906,8 @@ public class MainActivity extends Activity {
         final char[] selectedStart = new char[]{filterStartLetter};
         final Button btnStartPick = new Button(this);
         btnStartPick.setText("Starting Letter: " + (selectedStart[0] == 0 ? "ALL (A-Z)" : String.valueOf(selectedStart[0])));
-        btnStartPick.setTextColor(HOLO_BLUE);
-        btnStartPick.setBackgroundColor(Color.parseColor("#222222"));
+        btnStartPick.setTextColor(cAccentBlue);
+        btnStartPick.setBackgroundColor(cNeutralBtnBg);
 
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1562,11 +1959,7 @@ public class MainActivity extends Activity {
                                 .apply();
                         updateFilterButtons();
                         loadRandomPracticeWord();
-                        if (activeTab == TAB_LISTEN) {
-                            loadNextListenTarget(true);
-                        } else {
-                            loadNextListenTarget(false);
-                        }
+                        loadNextListenTarget(activeTab == TAB_LISTEN);
                     }
                 })
                 .setNeutralButton("Reset", new DialogInterface.OnClickListener() {
@@ -1589,23 +1982,23 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // ================= UI HELPERS =================
+    // ================= VISUAL UPDATES =================
 
     private void updateLiveMorseDisplay() {
         if (currentMorseBuffer.length() == 0) {
             tvLiveMorse.setText("_");
             tvLiveHint.setText("READY");
-            tvLiveHint.setTextColor(Color.parseColor("#777777"));
+            tvLiveHint.setTextColor(cSecondaryText);
         } else {
             String code = currentMorseBuffer.toString();
             tvLiveMorse.setText(code);
             Character match = MORSE_MAP.get(code);
             if (match != null) {
                 tvLiveHint.setText("-> " + match);
-                tvLiveHint.setTextColor(HOLO_GREEN);
+                tvLiveHint.setTextColor(cGreen);
             } else {
                 tvLiveHint.setText("-> ?");
-                tvLiveHint.setTextColor(HOLO_AMBER);
+                tvLiveHint.setTextColor(cAmber);
             }
         }
     }
@@ -1614,9 +2007,7 @@ public class MainActivity extends Activity {
         tvDecodedText.setText(freeDecodedBuffer.toString());
         scrollDecoded.post(new Runnable() {
             @Override
-            public void run() {
-                scrollDecoded.scrollTo(0, tvDecodedText.getBottom());
-            }
+            public void run() { scrollDecoded.scrollTo(0, tvDecodedText.getBottom()); }
         });
     }
 
@@ -1626,13 +2017,24 @@ public class MainActivity extends Activity {
         tvPracticeInput.setText(practiceDecodedBuffer.toString());
     }
 
-    private void updateKeyVisual(boolean pressed) {
+    private void updateStraightKeyVisual(boolean pressed) {
         if (pressed) {
-            btnMorseKey.setBackgroundColor(HOLO_AMBER);
+            btnMorseKey.setBackgroundColor(cAmber);
             btnMorseKey.setTextColor(Color.BLACK);
         } else {
-            btnMorseKey.setBackgroundColor(HOLO_DARK_BLUE);
+            btnMorseKey.setBackgroundColor(cKeyIdle);
             btnMorseKey.setTextColor(Color.WHITE);
+        }
+    }
+
+    private void updatePaddleVisual(boolean isLeftPaddle, boolean pressed) {
+        Button target = isLeftPaddle ? btnPaddleLeft : btnPaddleRight;
+        if (pressed) {
+            target.setBackgroundColor(cAmber);
+            target.setTextColor(Color.BLACK);
+        } else {
+            target.setBackgroundColor(isLeftPaddle ? cKeyIdle : cKeyAltIdle);
+            target.setTextColor(Color.WHITE);
         }
     }
 
@@ -1701,7 +2103,7 @@ public class MainActivity extends Activity {
         final EditText input = new EditText(this);
         input.setText("/sdcard/Download/words.txt");
         input.setSingleLine(true);
-        input.setTextColor(Color.WHITE);
+        input.setTextColor(cPrimaryText);
 
         new AlertDialog.Builder(this)
                 .setTitle("Load External .txt File")
@@ -1711,9 +2113,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         String path = input.getText().toString().trim();
-                        if (path.length() > 0) {
-                            importWordsFromPathAsync(path);
-                        }
+                        if (path.length() > 0) importWordsFromPathAsync(path);
                     }
                 })
                 .setNegativeButton("Cancel", null)
@@ -1737,8 +2137,7 @@ public class MainActivity extends Activity {
                 try {
                     is = getContentResolver().openInputStream(uri);
                     if (is != null) {
-                        long count = streamCopyAndCountWords(is);
-                        finishCustomImport(count, null);
+                        finishCustomImport(streamCopyAndCountWords(is), null);
                     } else {
                         finishCustomImport(0L, "Could not open file");
                     }
@@ -1764,8 +2163,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     is = new FileInputStream(file);
-                    long count = streamCopyAndCountWords(is);
-                    finishCustomImport(count, null);
+                    finishCustomImport(streamCopyAndCountWords(is), null);
                 } catch (Exception e) {
                     finishCustomImport(0L, "Import failed: " + e.getMessage());
                 } finally {
@@ -1792,28 +2190,20 @@ public class MainActivity extends Activity {
                     if (isAsciiLetter(buf[i])) {
                         letterRun++;
                     } else {
-                        if (letterRun >= 2 && letterRun <= 12) {
-                            validCount++;
-                        }
+                        if (letterRun >= 2 && letterRun <= 12) validCount++;
                         letterRun = 0;
                     }
                 }
             }
-            if (letterRun >= 2 && letterRun <= 12) {
-                validCount++;
-            }
+            if (letterRun >= 2 && letterRun <= 12) validCount++;
             fos.flush();
         } finally {
             closeQuietly(fos);
         }
 
         if (validCount > 0L) {
-            if (targetFile.exists()) {
-                targetFile.delete();
-            }
-            if (!tempFile.renameTo(targetFile)) {
-                throw new IOException("Could not save dictionary file");
-            }
+            if (targetFile.exists()) targetFile.delete();
+            if (!tempFile.renameTo(targetFile)) throw new IOException("Could not save dictionary file");
         } else if (tempFile.exists()) {
             tempFile.delete();
         }
@@ -1895,7 +2285,7 @@ public class MainActivity extends Activity {
         if (historyEntries.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("No saved messages yet.\nTap SAVE in Free Key to store a transmission.");
-            empty.setTextColor(Color.parseColor("#666666"));
+            empty.setTextColor(cSecondaryText);
             empty.setTextSize(13f);
             empty.setPadding(dp(4), dp(16), dp(4), dp(16));
             containerHistory.addView(empty);
@@ -1908,7 +2298,7 @@ public class MainActivity extends Activity {
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setBackgroundColor(Color.parseColor("#1B1B1B"));
+            row.setBackgroundColor(cRowBg);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1920,20 +2310,20 @@ public class MainActivity extends Activity {
 
             TextView meta = new TextView(this);
             meta.setText(item.mode + "  •  " + item.time);
-            meta.setTextColor(HOLO_BLUE);
+            meta.setTextColor(cAccentBlue);
             meta.setTextSize(11f);
             meta.setTypeface(null, Typeface.BOLD);
 
             TextView body = new TextView(this);
             body.setText(item.text);
-            body.setTextColor(Color.WHITE);
+            body.setTextColor(cPrimaryText);
             body.setTextSize(16f);
             body.setTypeface(Typeface.MONOSPACE);
             body.setPadding(0, dp(2), 0, dp(2));
 
             TextView morsePreview = new TextView(this);
             morsePreview.setText(encodeToMorsePreview(item.text));
-            morsePreview.setTextColor(HOLO_AMBER);
+            morsePreview.setTextColor(cAmber);
             morsePreview.setTextSize(12f);
             morsePreview.setTypeface(Typeface.MONOSPACE);
 
@@ -1975,10 +2365,8 @@ public class MainActivity extends Activity {
     // ================= Q-CODES & MORSE CHART =================
 
     private void renderReferenceList() {
-        btnSubQCodes.setBackgroundColor(showQCodesSubTab ? HOLO_SUB_ACTIVE : Color.parseColor("#222222"));
-        btnSubQCodes.setTextColor(showQCodesSubTab ? Color.WHITE : Color.parseColor("#AAAAAA"));
-        btnSubMorse.setBackgroundColor(!showQCodesSubTab ? HOLO_SUB_ACTIVE : Color.parseColor("#222222"));
-        btnSubMorse.setTextColor(!showQCodesSubTab ? Color.WHITE : Color.parseColor("#AAAAAA"));
+        styleSegmentedButton(btnSubQCodes, showQCodesSubTab);
+        styleSegmentedButton(btnSubMorse, !showQCodesSubTab);
 
         containerRef.removeAllViews();
         String query = etSearchRef.getText().toString().trim().toLowerCase(Locale.US);
@@ -2013,7 +2401,7 @@ public class MainActivity extends Activity {
     private void addReferenceRow(String title, String morse, String desc, final String audioText) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setBackgroundColor(Color.parseColor("#1B1B1B"));
+        row.setBackgroundColor(cRowBg);
         row.setPadding(dp(10), dp(8), dp(10), dp(8));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2028,14 +2416,14 @@ public class MainActivity extends Activity {
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText(title);
-        tvTitle.setTextColor(HOLO_BLUE);
+        tvTitle.setTextColor(cAccentBlue);
         tvTitle.setTextSize(16f);
         tvTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView tvMorse = new TextView(this);
         tvMorse.setText(morse);
-        tvMorse.setTextColor(HOLO_AMBER);
+        tvMorse.setTextColor(cAmber);
         tvMorse.setTextSize(14f);
         tvMorse.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
 
@@ -2044,7 +2432,7 @@ public class MainActivity extends Activity {
 
         TextView tvDesc = new TextView(this);
         tvDesc.setText(desc);
-        tvDesc.setTextColor(Color.parseColor("#CCCCCC"));
+        tvDesc.setTextColor(cPrimaryText);
         tvDesc.setTextSize(12f);
         tvDesc.setPadding(0, dp(3), 0, 0);
 
@@ -2139,9 +2527,7 @@ public class MainActivity extends Activity {
     private void setToneActive(boolean active) {
         synchronized (audioMonitor) {
             toneActive = active;
-            if (active) {
-                audioMonitor.notifyAll();
-            }
+            if (active) audioMonitor.notifyAll();
         }
     }
 
@@ -2181,10 +2567,9 @@ public class MainActivity extends Activity {
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT);
-            if (minBuf <= 0) {
-                minBuf = CHUNK_SAMPLES * 4;
-            }
+            if (minBuf <= 0) minBuf = CHUNK_SAMPLES * 4;
             int bufBytes = Math.max(minBuf, CHUNK_SAMPLES * 4);
+
             track = new AudioTrack(
                     AudioManager.STREAM_MUSIC,
                     SAMPLE_RATE,
@@ -2196,7 +2581,7 @@ public class MainActivity extends Activity {
             short[] buffer = new short[CHUNK_SAMPLES];
             double phase = 0.0;
             double envelope = 0.0;
-            final double envStep = 1.0 / (SAMPLE_RATE * 0.004); // 4ms smooth attack/release
+            final double envStep = 1.0 / (SAMPLE_RATE * 0.004);
             int idleChunks = 0;
             boolean isTrackPlaying = false;
 
@@ -2255,17 +2640,12 @@ public class MainActivity extends Activity {
                         if (envelope > 0.0) {
                             buffer[i] = (short) (Math.sin(phase) * envelope * 22000.0);
                             phase += phaseInc;
-                            if (phase >= 2.0 * Math.PI) {
-                                phase -= 2.0 * Math.PI;
-                            }
+                            if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI;
                         } else {
                             buffer[i] = 0;
                         }
                     }
-                    int written = track.write(buffer, 0, CHUNK_SAMPLES);
-                    if (written < 0) {
-                        break;
-                    }
+                    if (track.write(buffer, 0, CHUNK_SAMPLES) < 0) break;
                 }
             }
         } catch (Throwable ignored) {
@@ -2302,9 +2682,7 @@ public class MainActivity extends Activity {
             vibratorExecutor.execute(new Runnable() {
                 @Override
                 public void run() {
-                    if (vibrator != null) {
-                        vibrator.cancel();
-                    }
+                    if (vibrator != null) vibrator.cancel();
                 }
             });
         } catch (RuntimeException ignored) {}
