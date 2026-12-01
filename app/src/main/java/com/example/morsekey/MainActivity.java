@@ -10,8 +10,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.AudioTrack;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,14 +20,17 @@ import android.os.Looper;
 import android.os.Vibrator;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -55,17 +59,26 @@ public class MainActivity extends Activity {
 
     private static final int TAB_FREE = 0;
     private static final int TAB_PRACTICE = 1;
-    private static final int TAB_HISTORY = 2;
-    private static final int TAB_QCODES = 3;
+    private static final int TAB_LISTEN = 2;
+    private static final int TAB_HISTORY = 3;
+    private static final int TAB_QCODES = 4;
 
     private static final int REQ_PICK_TXT = 101;
     private static final int MAX_HISTORY_ITEMS = 50;
     private static final long MAX_VIBRATE_MS = 2000L;
     private static final long NEXT_WORD_DELAY_MS = 950L;
 
+    private static final int SAMPLE_RATE = 22050;
+    private static final int CHUNK_SAMPLES = 256;
+    private static final int MIN_FREQ_HZ = 300;
+    private static final int DEFAULT_FREQ_HZ = 700;
+    private static final int MIN_LISTEN_WPM = 5;
+    private static final int DEFAULT_LISTEN_WPM = 15;
+
     private static final String PREFS_NAME = "morse_holo_prefs";
     private static final String CUSTOM_WORDS_FILE = "custom_words.txt";
     private static final String CUSTOM_WORDS_TEMP = "custom_words.tmp";
+    private static final String LISTEN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     // Holo Dark Palette
     private static final int HOLO_BLUE = Color.parseColor("#33B5E5");
@@ -77,12 +90,12 @@ public class MainActivity extends Activity {
     private static final int HOLO_TAB_OFF_TEXT = Color.parseColor("#888888");
     private static final int HOLO_TAB_OFF_LINE = Color.parseColor("#222222");
 
-    // Speed Presets (10 / 15 / 20 WPM)
+    // Keying Speed Presets (10 / 15 / 20 WPM)
     private static final int[] SPEED_WPMS = new int[]{10, 15, 20};
     private static final long[] DOT_THRESHOLDS = new long[]{260L, 200L, 145L};
     private static final long[] LETTER_GAPS = new long[]{750L, 600L, 450L};
     private static final long[] WORD_GAPS = new long[]{1650L, 1400L, 1050L};
-    private static final int[] PLAYBACK_UNITS = new int[]{110, 80, 58};
+    private static final int[] PLAYBACK_UNITS = new int[]{120, 80, 60};
 
     private static final Map<String, Character> MORSE_MAP = new HashMap<String, Character>();
     private static final Map<Character, String> CHAR_TO_MORSE = new HashMap<Character, String>();
@@ -132,7 +145,7 @@ public class MainActivity extends Activity {
         CHAR_TO_MORSE.put(letter, code);
     }
 
-    // 120 built-in uppercase English words
+    // Built-in uppercase English words covering every letter A-Z
     private static final String[] BUILTIN_WORDS = new String[]{
             "ABLE", "ABOUT", "ABOVE", "ACROSS", "ACTION", "AFTER", "AGAIN", "AIR", "ALONE", "ALPHA",
             "ALWAYS", "ANCHOR", "ANGEL", "ANIMAL", "ANSWER", "APPLE", "APRIL", "ARROW", "AUDIO", "AUTUMN",
@@ -140,12 +153,37 @@ public class MainActivity extends Activity {
             "BIRD", "BLACK", "BLUE", "BOAT", "BOOK", "BRAVE", "BREAD", "BRIDGE", "BRIGHT", "BROAD",
             "CABIN", "CALL", "CALM", "CAMP", "CARD", "CARGO", "CASTLE", "CHAIR", "CHART", "CHECK",
             "CLEAR", "CLOCK", "CLOUD", "COAST", "CODE", "COLD", "COLOR", "COME", "CORAL", "COUNT",
-            "CRAFT", "CREEK", "CROSS", "CROWN", "CYCLE", "DANCE", "DARK", "DAWN", "DELTA", "DESK",
-            "DOOR", "DOWN", "DREAM", "DRIVE", "EAGLE", "EARTH", "EAST", "ECHO", "EDGE", "EIGHT",
-            "ENGINE", "ENTER", "EQUAL", "EVENT", "EVERY", "FACE", "FACT", "FALL", "FAST", "FIELD",
-            "FIRE", "FIRST", "FISH", "FIVE", "FLAG", "FLAME", "FLASH", "FLEET", "FLIGHT", "FLOOR",
-            "FOCUS", "FORCE", "FOREST", "FORT", "FOUR", "FRAME", "FREE", "FRESH", "FRIEND", "FRONT",
-            "GATE", "GLASS", "GLOBE", "GOLD", "GOOD", "GRACE", "GRAIN", "GRAND", "GRASS", "GREEN"
+            "DANCE", "DARK", "DAWN", "DELTA", "DESK", "DOOR", "DOWN", "DREAM", "DRIVE",
+            "EAGLE", "EARTH", "EAST", "ECHO", "EDGE", "EIGHT", "ENGINE", "ENTER", "EQUAL", "EVENT",
+            "FACE", "FACT", "FALL", "FAST", "FIELD", "FIRE", "FIRST", "FISH", "FIVE", "FLAG",
+            "FLAME", "FLASH", "FLEET", "FLIGHT", "FLOOR", "FOCUS", "FORCE", "FOREST", "FORT", "FOUR",
+            "GATE", "GLASS", "GLOBE", "GOLD", "GOOD", "GRACE", "GRAIN", "GRAND", "GRASS", "GREEN",
+            "HARBOR", "HEART", "HEAVY", "HELLO", "HILL", "HOME", "HONEY", "HOPE", "HORSE", "HOTEL",
+            "ICE", "IDEA", "IMAGE", "INDIA", "IRON", "ISLAND", "ITEM",
+            "JACKET", "JAZZ", "JEWEL", "JOIN", "JOKE", "JUDGE", "JUICE", "JUMP", "JUNE",
+            "KEEP", "KEY", "KIND", "KING", "KITE", "KNIGHT", "KNOW",
+            "LAKE", "LAMP", "LAND", "LASER", "LEAF", "LEARN", "LEMON", "LEVEL", "LIGHT", "LION",
+            "MAGIC", "MAJOR", "MAPLE", "MARCH", "METAL", "MIGHT", "MODEL", "MONEY", "MOON", "MUSIC",
+            "NAME", "NAVY", "NEAR", "NEED", "NERVE", "NIGHT", "NOISE", "NORTH", "NOTE", "NUMBER",
+            "OCEAN", "OFFER", "OLIVE", "OPEN", "ORBIT", "ORDER", "ORGAN", "OTHER", "OUTER", "OWNER",
+            "PAGE", "PAINT", "PANEL", "PAPER", "PEACE", "PEARL", "PHONE", "PHOTO", "PIANO", "PILOT",
+            "PIXEL", "PLACE", "PLANE", "PLANET", "PLANT", "POINT", "POWER", "PRICE", "PRIME", "PULSE",
+            "QUAKE", "QUART", "QUEEN", "QUERY", "QUEST", "QUICK", "QUIET", "QUILT", "QUITE", "QUOTE",
+            "RADAR", "RADIO", "RAIN", "RANGE", "RAPID", "REACH", "READY", "RIGHT", "RIVER", "ROBOT",
+            "SAFE", "SAIL", "SAND", "SCALE", "SCORE", "SCOUT", "SEARCH", "SEVEN", "SHADE", "SHAPE",
+            "SHARE", "SHARP", "SHELL", "SHIFT", "SHINE", "SHIP", "SHORT", "SIGHT", "SIGNAL", "SILVER",
+            "SIMPLE", "SKILL", "SLEEP", "SMALL", "SMART", "SMILE", "SMOKE", "SNOW", "SOLAR", "SOLID",
+            "SOUND", "SOUTH", "SPACE", "SPARK", "SPEAK", "SPEED", "SPORT", "SPRING", "STAGE", "STAR",
+            "START", "STATE", "STEAM", "STEEL", "STONE", "STORM", "STORY", "STUDY", "SUGAR", "SUMMER",
+            "TABLE", "TALK", "TASTE", "TEACH", "TEAM", "TEMPO", "THANK", "THINK", "THREE", "TIGER",
+            "TIME", "TODAY", "TOKEN", "TOPIC", "TOTAL", "TOUCH", "TOWER", "TRACK", "TRADE", "TRAIN",
+            "ULTRA", "UNCLE", "UNDER", "UNION", "UNIT", "UNITY", "UNTIL", "UPPER", "URBAN", "USUAL",
+            "VALID", "VALUE", "VALVE", "VAULT", "VIDEO", "VIEW", "VIGOR", "VIRUS", "VISIT", "VOICE",
+            "WAGON", "WAIT", "WALK", "WATCH", "WATER", "WAVE", "WEST", "WHALE", "WHEEL", "WHITE",
+            "WHOLE", "WIDE", "WILD", "WIND", "WINDOW", "WINTER", "WIRE", "WISE", "WONDER", "WORLD",
+            "XENON", "XEROX", "XRAY",
+            "YACHT", "YARD", "YEAR", "YELLOW", "YIELD", "YOUNG", "YOUTH",
+            "ZEBRA", "ZERO", "ZEST", "ZINC", "ZONE", "ZOOM"
     };
 
     // Q-Codes: {Code, Question/Meaning, Answer/Statement}
@@ -203,20 +241,27 @@ public class MainActivity extends Activity {
     }
 
     // Views
-    private Button btnTabFree, btnTabPractice, btnTabHistory, btnTabQCodes;
-    private View indTabFree, indTabPractice, indTabHistory, indTabQCodes;
+    private Button btnTabFree, btnTabPractice, btnTabListen, btnTabHistory, btnTabQCodes;
+    private View indTabFree, indTabPractice, indTabListen, indTabHistory, indTabQCodes;
     private Button btnSpeed;
     private CheckBox cbVibrate;
+    private TextView tvToneFreq;
+    private SeekBar sbToneFreq;
     private LinearLayout layoutLiveMorse;
     private TextView tvLiveMorse, tvLiveHint;
 
-    private LinearLayout layoutFreeKey, layoutPractice, layoutHistory, layoutQCodes;
+    private LinearLayout layoutFreeKey, layoutPractice, layoutListen, layoutHistory, layoutQCodes;
     private ScrollView scrollDecoded;
     private TextView tvDecodedText;
     private Button btnFreePlay, btnFreeCopy, btnFreeSpace, btnFreeBksp, btnFreeSave, btnFreeClear;
 
     private TextView tvStreak, tvTargetWord, tvPracticeInput, tvPracticeFeedback;
-    private Button btnWordSource, btnPracticePlay, btnClearPractice, btnSkipWord;
+    private Button btnPracticeFilter, btnWordSource, btnPracticePlay, btnClearPractice, btnSkipWord;
+
+    private TextView tvListenStreak, tvListenWpm, tvListenStatus, tvListenDisplay, tvListenFeedback;
+    private Button btnListenMode, btnListenFilter, btnListenSource, btnListenPlay, btnListenCheck, btnListenReveal;
+    private SeekBar sbListenWpm;
+    private EditText etListenAnswer;
 
     private TextView tvHistoryCount;
     private Button btnClearHistory;
@@ -227,10 +272,14 @@ public class MainActivity extends Activity {
     private LinearLayout containerRef;
     private Button btnMorseKey;
 
-    // Audio & Haptics (non-blocking FIFO executor prevents UI/HAL touch lag)
-    private final Object audioLock = new Object();
-    private final ExecutorService audioExecutor = Executors.newSingleThreadExecutor();
-    private ToneGenerator toneGenerator;
+    // AudioTrack CW Sine Engine & Non-blocking Vibrator
+    private final Object audioMonitor = new Object();
+    private volatile boolean audioLoopRunning = false;
+    private volatile boolean toneActive = false;
+    private volatile int toneFrequencyHz = DEFAULT_FREQ_HZ;
+    private Thread audioThread;
+
+    private final ExecutorService vibratorExecutor = Executors.newSingleThreadExecutor();
     private Vibrator vibrator;
     private SharedPreferences prefs;
 
@@ -248,13 +297,27 @@ public class MainActivity extends Activity {
     private boolean vibrateEnabled = true;
     private boolean useCustomWords = false;
     private long customWordCount = 0L;
-    private int wordLoadGeneration = 0;
 
+    // Practice Filters (shared by Keying Practice & Listen Word Mode)
+    private int filterMinLen = 2;
+    private int filterMaxLen = 12;
+    private char filterStartLetter = 0; // 0 means ALL
+
+    private int practiceLoadGen = 0;
     private boolean showQCodesSubTab = true;
     private boolean isKeyDown = false;
     private boolean isTransitioningWord = false;
     private String currentTargetWord = "";
     private int streakCount = 0;
+
+    // Listen Mode State
+    private boolean listenWordMode = true; // true = Word, false = Letter
+    private int listenWpm = DEFAULT_LISTEN_WPM;
+    private int listenStreak = 0;
+    private int listenLoadGen = 0;
+    private String currentListenTarget = "";
+    private boolean listenRevealed = false;
+    private boolean isListenTransitioning = false;
 
     // Playback sequencer state
     private final List<int[]> playbackSteps = new ArrayList<int[]>();
@@ -291,6 +354,23 @@ public class MainActivity extends Activity {
         }
     };
 
+    private final Runnable loadNextListenRunnable = new Runnable() {
+        @Override
+        public void run() {
+            isListenTransitioning = false;
+            loadNextListenTarget(true);
+        }
+    };
+
+    private final Runnable stopPreviewBeepRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isKeyDown && !isPlayingAudio) {
+                setToneActive(false);
+            }
+        }
+    };
+
     private final Runnable playbackRunnable = new Runnable() {
         @Override
         public void run() {
@@ -299,11 +379,7 @@ public class MainActivity extends Activity {
                 return;
             }
             int[] step = playbackSteps.get(playbackIndex++);
-            if (step[0] == 1) {
-                startToneAsync();
-            } else {
-                stopToneAsync();
-            }
+            setToneActive(step[0] == 1);
             handler.postDelayed(this, step[1]);
         }
     };
@@ -328,11 +404,19 @@ public class MainActivity extends Activity {
             currentTargetWord = savedInstanceState.getString("targetWord", "");
             streakCount = savedInstanceState.getInt("streak", 0);
             showQCodesSubTab = savedInstanceState.getBoolean("showQCodesSubTab", true);
+            currentListenTarget = savedInstanceState.getString("listenTarget", "");
+            listenStreak = savedInstanceState.getInt("listenStreak", 0);
         }
 
         cbVibrate.setChecked(vibrateEnabled);
+        sbToneFreq.setProgress((toneFrequencyHz - MIN_FREQ_HZ) / 10);
+        updateToneFreqLabel();
+        sbListenWpm.setProgress(listenWpm - MIN_LISTEN_WPM);
+        updateListenWpmLabel();
         updateSpeedButton();
-        updateWordSourceButton();
+        updateFilterButtons();
+        updateWordSourceButtons();
+        updateListenModeButton();
         applyTabUi();
         updateLiveMorseDisplay();
         updateFreeDecodedDisplay();
@@ -343,6 +427,12 @@ public class MainActivity extends Activity {
             updatePracticeDisplay();
         }
 
+        if (currentListenTarget.length() == 0) {
+            loadNextListenTarget(false);
+        } else {
+            updateListenCardUi();
+        }
+
         renderHistoryList();
         renderReferenceList();
     }
@@ -350,27 +440,31 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        initToneGeneratorAsync();
+        startAudioEngine();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         stopPlayback();
-        stopFeedbackAsync();
+        handler.removeCallbacks(stopPreviewBeepRunnable);
+        setToneActive(false);
+        cancelVibratorAsync();
         isKeyDown = false;
         updateKeyVisual(false);
         handler.removeCallbacks(decodeLetterRunnable);
         handler.removeCallbacks(insertSpaceRunnable);
         handler.removeCallbacks(loadNextWordRunnable);
+        handler.removeCallbacks(loadNextListenRunnable);
         isTransitioningWord = false;
-        releaseToneGeneratorAsync();
+        isListenTransitioning = false;
+        stopAudioEngine();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        audioExecutor.shutdown();
+        vibratorExecutor.shutdown();
     }
 
     @Override
@@ -382,6 +476,8 @@ public class MainActivity extends Activity {
         outState.putString("targetWord", currentTargetWord);
         outState.putInt("streak", streakCount);
         outState.putBoolean("showQCodesSubTab", showQCodesSubTab);
+        outState.putString("listenTarget", currentListenTarget);
+        outState.putInt("listenStreak", listenStreak);
     }
 
     private void loadPreferencesAndData() {
@@ -390,6 +486,25 @@ public class MainActivity extends Activity {
             speedIndex = 1;
         }
         vibrateEnabled = prefs.getBoolean("vibrateEnabled", true);
+        toneFrequencyHz = prefs.getInt("toneFrequencyHz", DEFAULT_FREQ_HZ);
+        if (toneFrequencyHz < MIN_FREQ_HZ || toneFrequencyHz > 1200) {
+            toneFrequencyHz = DEFAULT_FREQ_HZ;
+        }
+        listenWpm = prefs.getInt("listenWpm", DEFAULT_LISTEN_WPM);
+        if (listenWpm < MIN_LISTEN_WPM || listenWpm > 35) {
+            listenWpm = DEFAULT_LISTEN_WPM;
+        }
+        listenWordMode = prefs.getBoolean("listenWordMode", true);
+
+        filterMinLen = prefs.getInt("filterMinLen", 2);
+        filterMaxLen = prefs.getInt("filterMaxLen", 12);
+        if (filterMinLen < 2 || filterMinLen > 12) filterMinLen = 2;
+        if (filterMaxLen < filterMinLen || filterMaxLen > 12) filterMaxLen = 12;
+
+        String startStr = prefs.getString("filterStartLetter", "");
+        filterStartLetter = (startStr.length() == 1 && startStr.charAt(0) >= 'A' && startStr.charAt(0) <= 'Z')
+                ? startStr.charAt(0) : 0;
+
         customWordCount = prefs.getLong("customWordCount", 0L);
         useCustomWords = prefs.getBoolean("useCustomWords", false);
         if (useCustomWords && !hasCustomWordsFile()) {
@@ -401,21 +516,27 @@ public class MainActivity extends Activity {
     private void bindViews() {
         btnTabFree = (Button) findViewById(R.id.btnTabFree);
         btnTabPractice = (Button) findViewById(R.id.btnTabPractice);
+        btnTabListen = (Button) findViewById(R.id.btnTabListen);
         btnTabHistory = (Button) findViewById(R.id.btnTabHistory);
         btnTabQCodes = (Button) findViewById(R.id.btnTabQCodes);
         indTabFree = findViewById(R.id.indTabFree);
         indTabPractice = findViewById(R.id.indTabPractice);
+        indTabListen = findViewById(R.id.indTabListen);
         indTabHistory = findViewById(R.id.indTabHistory);
         indTabQCodes = findViewById(R.id.indTabQCodes);
 
         btnSpeed = (Button) findViewById(R.id.btnSpeed);
         cbVibrate = (CheckBox) findViewById(R.id.cbVibrate);
+        tvToneFreq = (TextView) findViewById(R.id.tvToneFreq);
+        sbToneFreq = (SeekBar) findViewById(R.id.sbToneFreq);
+
         layoutLiveMorse = (LinearLayout) findViewById(R.id.layoutLiveMorse);
         tvLiveMorse = (TextView) findViewById(R.id.tvLiveMorse);
         tvLiveHint = (TextView) findViewById(R.id.tvLiveHint);
 
         layoutFreeKey = (LinearLayout) findViewById(R.id.layoutFreeKey);
         layoutPractice = (LinearLayout) findViewById(R.id.layoutPractice);
+        layoutListen = (LinearLayout) findViewById(R.id.layoutListen);
         layoutHistory = (LinearLayout) findViewById(R.id.layoutHistory);
         layoutQCodes = (LinearLayout) findViewById(R.id.layoutQCodes);
 
@@ -432,10 +553,25 @@ public class MainActivity extends Activity {
         tvTargetWord = (TextView) findViewById(R.id.tvTargetWord);
         tvPracticeInput = (TextView) findViewById(R.id.tvPracticeInput);
         tvPracticeFeedback = (TextView) findViewById(R.id.tvPracticeFeedback);
+        btnPracticeFilter = (Button) findViewById(R.id.btnPracticeFilter);
         btnWordSource = (Button) findViewById(R.id.btnWordSource);
         btnPracticePlay = (Button) findViewById(R.id.btnPracticePlay);
         btnClearPractice = (Button) findViewById(R.id.btnClearPractice);
         btnSkipWord = (Button) findViewById(R.id.btnSkipWord);
+
+        tvListenStreak = (TextView) findViewById(R.id.tvListenStreak);
+        tvListenWpm = (TextView) findViewById(R.id.tvListenWpm);
+        tvListenStatus = (TextView) findViewById(R.id.tvListenStatus);
+        tvListenDisplay = (TextView) findViewById(R.id.tvListenDisplay);
+        tvListenFeedback = (TextView) findViewById(R.id.tvListenFeedback);
+        btnListenMode = (Button) findViewById(R.id.btnListenMode);
+        btnListenFilter = (Button) findViewById(R.id.btnListenFilter);
+        btnListenSource = (Button) findViewById(R.id.btnListenSource);
+        sbListenWpm = (SeekBar) findViewById(R.id.sbListenWpm);
+        etListenAnswer = (EditText) findViewById(R.id.etListenAnswer);
+        btnListenPlay = (Button) findViewById(R.id.btnListenPlay);
+        btnListenCheck = (Button) findViewById(R.id.btnListenCheck);
+        btnListenReveal = (Button) findViewById(R.id.btnListenReveal);
 
         tvHistoryCount = (TextView) findViewById(R.id.tvHistoryCount);
         btnClearHistory = (Button) findViewById(R.id.btnClearHistory);
@@ -454,27 +590,23 @@ public class MainActivity extends Activity {
     private void setupListeners() {
         btnTabFree.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                switchTab(TAB_FREE);
-            }
+            public void onClick(View v) { switchTab(TAB_FREE); }
         });
         btnTabPractice.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                switchTab(TAB_PRACTICE);
-            }
+            public void onClick(View v) { switchTab(TAB_PRACTICE); }
+        });
+        btnTabListen.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { switchTab(TAB_LISTEN); }
         });
         btnTabHistory.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                switchTab(TAB_HISTORY);
-            }
+            public void onClick(View v) { switchTab(TAB_HISTORY); }
         });
         btnTabQCodes.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                switchTab(TAB_QCODES);
-            }
+            public void onClick(View v) { switchTab(TAB_QCODES); }
         });
 
         btnSpeed.setOnClickListener(new View.OnClickListener() {
@@ -497,13 +629,35 @@ public class MainActivity extends Activity {
             }
         });
 
+        sbToneFreq.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                toneFrequencyHz = MIN_FREQ_HZ + (progress * 10);
+                updateToneFreqLabel();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                prefs.edit().putInt("toneFrequencyHz", toneFrequencyHz).apply();
+                if (!isKeyDown && !isPlayingAudio) {
+                    handler.removeCallbacks(stopPreviewBeepRunnable);
+                    setToneActive(true);
+                    handler.postDelayed(stopPreviewBeepRunnable, 120L);
+                }
+            }
+        });
+
+        // FREE KEY LISTENERS
         btnFreePlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (isPlayingAudio) {
                     stopPlayback();
                 } else {
-                    playMorseForText(freeDecodedBuffer.toString(), btnFreePlay, "PLAY");
+                    playMorseForText(freeDecodedBuffer.toString(), PLAYBACK_UNITS[speedIndex], btnFreePlay, "PLAY");
                 }
             }
         });
@@ -579,11 +733,15 @@ public class MainActivity extends Activity {
             }
         });
 
+        // KEYING PRACTICE LISTENERS
+        btnPracticeFilter.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showPracticeFiltersDialog(); }
+        });
+
         btnWordSource.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                showWordSourceDialog();
-            }
+            public void onClick(View v) { showWordSourceDialog(); }
         });
 
         btnPracticePlay.setOnClickListener(new View.OnClickListener() {
@@ -592,7 +750,7 @@ public class MainActivity extends Activity {
                 if (isPlayingAudio) {
                     stopPlayback();
                 } else {
-                    playMorseForText(currentTargetWord, btnPracticePlay, "HEAR WORD");
+                    playMorseForText(currentTargetWord, PLAYBACK_UNITS[speedIndex], btnPracticePlay, "HEAR WORD");
                 }
             }
         });
@@ -600,9 +758,7 @@ public class MainActivity extends Activity {
         btnClearPractice.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (isTransitioningWord) {
-                    return;
-                }
+                if (isTransitioningWord) return;
                 handler.removeCallbacks(decodeLetterRunnable);
                 handler.removeCallbacks(insertSpaceRunnable);
                 currentMorseBuffer.setLength(0);
@@ -628,12 +784,96 @@ public class MainActivity extends Activity {
             }
         });
 
+        // LISTEN PRACTICE LISTENERS
+        btnListenMode.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                listenWordMode = !listenWordMode;
+                prefs.edit().putBoolean("listenWordMode", listenWordMode).apply();
+                updateListenModeButton();
+                loadNextListenTarget(true);
+            }
+        });
+
+        btnListenFilter.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showPracticeFiltersDialog(); }
+        });
+
+        btnListenSource.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showWordSourceDialog(); }
+        });
+
+        sbListenWpm.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                listenWpm = MIN_LISTEN_WPM + progress;
+                updateListenWpmLabel();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                prefs.edit().putInt("listenWpm", listenWpm).apply();
+            }
+        });
+
+        btnListenPlay.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (isPlayingAudio) {
+                    stopPlayback();
+                } else {
+                    playListenTarget();
+                }
+            }
+        });
+
+        btnListenCheck.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { checkListenAnswer(); }
+        });
+
+        btnListenReveal.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (isListenTransitioning) return;
+                if (!listenRevealed) {
+                    listenRevealed = true;
+                    listenStreak = 0;
+                    tvListenStreak.setText("STREAK: 0");
+                    tvListenDisplay.setText(currentListenTarget);
+                    tvListenDisplay.setTextColor(HOLO_BLUE);
+                    tvListenFeedback.setTextColor(HOLO_AMBER);
+                    tvListenFeedback.setText(encodeToMorsePreview(currentListenTarget));
+                    btnListenReveal.setText("NEXT");
+                } else {
+                    loadNextListenTarget(true);
+                }
+            }
+        });
+
+        etListenAnswer.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                        && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    checkListenAnswer();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        // HISTORY & REFERENCE LISTENERS
         btnClearHistory.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (historyEntries.isEmpty()) {
-                    return;
-                }
+                if (historyEntries.isEmpty()) return;
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("Clear History")
                         .setMessage("Delete all saved Morse transmissions?")
@@ -668,8 +908,7 @@ public class MainActivity extends Activity {
 
         etSearchRef.addTextChangedListener(new TextWatcher() {
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -677,10 +916,10 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void afterTextChanged(Editable s) {
-            }
+            public void afterTextChanged(Editable s) {}
         });
 
+        // MORSE KEY TOUCH LISTENER
         btnMorseKey.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
@@ -691,20 +930,22 @@ public class MainActivity extends Activity {
                     }
                     if (!isKeyDown && !isTransitioningWord) {
                         stopPlayback();
+                        handler.removeCallbacks(stopPreviewBeepRunnable);
                         isKeyDown = true;
                         handler.removeCallbacks(decodeLetterRunnable);
                         handler.removeCallbacks(insertSpaceRunnable);
-                        startFeedbackAsync();
+                        setToneActive(true);
+                        startVibrateAsync();
                         updateKeyVisual(true);
                     }
                     return true;
                 } else if (action == MotionEvent.ACTION_UP) {
                     if (isKeyDown) {
                         isKeyDown = false;
-                        stopFeedbackAsync();
+                        setToneActive(false);
+                        cancelVibratorAsync();
                         updateKeyVisual(false);
 
-                        // Kernel touch timestamps immune to UI/Audio HAL stalls
                         long duration = event.getEventTime() - event.getDownTime();
                         char symbol = (duration < DOT_THRESHOLDS[speedIndex]) ? '.' : '-';
                         currentMorseBuffer.append(symbol);
@@ -717,7 +958,8 @@ public class MainActivity extends Activity {
                 } else if (action == MotionEvent.ACTION_CANCEL) {
                     if (isKeyDown) {
                         isKeyDown = false;
-                        stopFeedbackAsync();
+                        setToneActive(false);
+                        cancelVibratorAsync();
                         updateKeyVisual(false);
                     }
                     return true;
@@ -728,14 +970,14 @@ public class MainActivity extends Activity {
     }
 
     private void switchTab(int newTab) {
-        if (activeTab == newTab) {
-            return;
-        }
+        if (activeTab == newTab) return;
         stopPlayback();
         handler.removeCallbacks(decodeLetterRunnable);
         handler.removeCallbacks(insertSpaceRunnable);
         handler.removeCallbacks(loadNextWordRunnable);
+        handler.removeCallbacks(loadNextListenRunnable);
         isTransitioningWord = false;
+        isListenTransitioning = false;
         currentMorseBuffer.setLength(0);
         updateLiveMorseDisplay();
 
@@ -743,17 +985,21 @@ public class MainActivity extends Activity {
         applyTabUi();
         if (activeTab == TAB_HISTORY) {
             renderHistoryList();
+        } else if (activeTab == TAB_LISTEN && !listenRevealed) {
+            playListenTarget();
         }
     }
 
     private void applyTabUi() {
         styleTab(btnTabFree, indTabFree, activeTab == TAB_FREE);
         styleTab(btnTabPractice, indTabPractice, activeTab == TAB_PRACTICE);
+        styleTab(btnTabListen, indTabListen, activeTab == TAB_LISTEN);
         styleTab(btnTabHistory, indTabHistory, activeTab == TAB_HISTORY);
         styleTab(btnTabQCodes, indTabQCodes, activeTab == TAB_QCODES);
 
         layoutFreeKey.setVisibility(activeTab == TAB_FREE ? View.VISIBLE : View.GONE);
         layoutPractice.setVisibility(activeTab == TAB_PRACTICE ? View.VISIBLE : View.GONE);
+        layoutListen.setVisibility(activeTab == TAB_LISTEN ? View.VISIBLE : View.GONE);
         layoutHistory.setVisibility(activeTab == TAB_HISTORY ? View.VISIBLE : View.GONE);
         layoutQCodes.setVisibility(activeTab == TAB_QCODES ? View.VISIBLE : View.GONE);
 
@@ -768,17 +1014,42 @@ public class MainActivity extends Activity {
     }
 
     private void updateSpeedButton() {
-        btnSpeed.setText("SPEED: " + SPEED_WPMS[speedIndex] + " WPM");
+        btnSpeed.setText("KEY: " + SPEED_WPMS[speedIndex] + " WPM");
         btnMorseKey.setText("HOLD TO KEY\nDot (< " + DOT_THRESHOLDS[speedIndex]
                 + "ms)   |   Dash (>= " + DOT_THRESHOLDS[speedIndex] + "ms)");
     }
 
-    private void updateWordSourceButton() {
+    private void updateToneFreqLabel() {
+        tvToneFreq.setText("TONE: " + toneFrequencyHz + " Hz");
+    }
+
+    private void updateListenWpmLabel() {
+        tvListenWpm.setText("PLAY: " + listenWpm + " WPM");
+    }
+
+    private void updateFilterButtons() {
+        String startLabel = (filterStartLetter == 0) ? "ALL" : String.valueOf(filterStartLetter);
+        String label = "LEN:" + filterMinLen + "-" + filterMaxLen + " • " + startLabel;
+        btnPracticeFilter.setText(label);
+        btnListenFilter.setText(label);
+    }
+
+    private void updateWordSourceButtons() {
         if (useCustomWords && hasCustomWordsFile()) {
-            btnWordSource.setText("DICT: FILE (" + formatCompactCount(customWordCount) + ")");
+            String compact = formatCompactCount(customWordCount);
+            btnWordSource.setText("FILE (" + compact + ")");
+            btnListenSource.setText("FILE (" + compact + ")");
         } else {
-            btnWordSource.setText("DICT: BUILT-IN (" + BUILTIN_WORDS.length + ")");
+            btnWordSource.setText("BUILT-IN");
+            btnListenSource.setText("BUILT-IN");
         }
+    }
+
+    private void updateListenModeButton() {
+        btnListenMode.setText(listenWordMode ? "MODE: WORD" : "MODE: LETTER");
+        boolean showWordControls = listenWordMode;
+        btnListenFilter.setVisibility(showWordControls ? View.VISIBLE : View.GONE);
+        btnListenSource.setVisibility(showWordControls ? View.VISIBLE : View.GONE);
     }
 
     private String formatCompactCount(long count) {
@@ -790,10 +1061,10 @@ public class MainActivity extends Activity {
         return String.valueOf(count);
     }
 
+    // ================= KEYING DECODER =================
+
     private void decodeCurrentSequence() {
-        if (currentMorseBuffer.length() == 0) {
-            return;
-        }
+        if (currentMorseBuffer.length() == 0) return;
         String code = currentMorseBuffer.toString();
         currentMorseBuffer.setLength(0);
         updateLiveMorseDisplay();
@@ -810,9 +1081,7 @@ public class MainActivity extends Activity {
     }
 
     private void handlePracticeLetter(char letter) {
-        if (isTransitioningWord || currentTargetWord.length() == 0) {
-            return;
-        }
+        if (isTransitioningWord || currentTargetWord.length() == 0) return;
         practiceDecodedBuffer.append(letter);
         String typed = practiceDecodedBuffer.toString();
 
@@ -839,14 +1108,145 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ================= LISTEN PRACTICE =================
+
+    private void loadNextListenTarget(final boolean autoPlay) {
+        final int gen = ++listenLoadGen;
+        listenRevealed = false;
+        isListenTransitioning = false;
+        etListenAnswer.setText("");
+        tvListenFeedback.setText("");
+        btnListenReveal.setText("REVEAL");
+
+        if (!listenWordMode) {
+            char chosen = pickRandomLetter();
+            currentListenTarget = String.valueOf(chosen);
+            updateListenCardUi();
+            if (autoPlay && activeTab == TAB_LISTEN) {
+                playListenTarget();
+            }
+            return;
+        }
+
+        if (!useCustomWords || !hasCustomWordsFile()) {
+            String picked = pickBuiltinWordWithFilters(currentListenTarget);
+            if (picked == null) {
+                picked = pickAnyBuiltinWord(currentListenTarget);
+                showToast("No built-in words match filters");
+            }
+            currentListenTarget = picked;
+            updateListenCardUi();
+            if (autoPlay && activeTab == TAB_LISTEN) {
+                playListenTarget();
+            }
+            return;
+        }
+
+        final File file = getCustomWordsFile();
+        final String avoid = currentListenTarget;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String picked = pickFilteredWordFromFile(file, avoid);
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != listenLoadGen) return;
+                        if (picked != null && picked.length() > 0) {
+                            currentListenTarget = picked;
+                        } else {
+                            String fallback = pickBuiltinWordWithFilters(avoid);
+                            currentListenTarget = (fallback != null) ? fallback : pickAnyBuiltinWord(avoid);
+                            showToast("No matching words found for filter");
+                        }
+                        updateListenCardUi();
+                        if (autoPlay && activeTab == TAB_LISTEN) {
+                            playListenTarget();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private char pickRandomLetter() {
+        if (filterStartLetter != 0) {
+            return filterStartLetter;
+        }
+        char c = LISTEN_LETTERS.charAt(random.nextInt(LISTEN_LETTERS.length()));
+        if (currentListenTarget.length() == 1 && currentListenTarget.charAt(0) == c) {
+            c = LISTEN_LETTERS.charAt(random.nextInt(LISTEN_LETTERS.length()));
+        }
+        return c;
+    }
+
+    private void updateListenCardUi() {
+        tvListenStreak.setText("STREAK: " + listenStreak);
+        if (!listenWordMode) {
+            tvListenStatus.setText("LISTEN & TYPE THE CHARACTER");
+            tvListenDisplay.setText("?");
+        } else {
+            int len = currentListenTarget.length();
+            tvListenStatus.setText("LISTEN & TYPE THE WORD (" + len + " LETTERS)");
+            StringBuilder mask = new StringBuilder();
+            for (int i = 0; i < len; i++) {
+                if (i > 0) mask.append(' ');
+                mask.append('_');
+            }
+            tvListenDisplay.setText(mask.toString());
+        }
+        tvListenDisplay.setTextColor(HOLO_AMBER);
+    }
+
+    private void playListenTarget() {
+        if (currentListenTarget.length() == 0) return;
+        int unitMs = Math.max(25, 1200 / listenWpm);
+        playMorseForText(currentListenTarget, unitMs, btnListenPlay, "PLAY");
+    }
+
+    private void checkListenAnswer() {
+        if (isListenTransitioning || currentListenTarget.length() == 0) return;
+        String guess = etListenAnswer.getText().toString().trim().toUpperCase(Locale.US);
+        if (guess.length() == 0) {
+            playListenTarget();
+            return;
+        }
+
+        if (guess.equals(currentListenTarget)) {
+            stopPlayback();
+            if (!listenRevealed) {
+                listenStreak++;
+            }
+            isListenTransitioning = true;
+            tvListenStreak.setText("STREAK: " + listenStreak);
+            tvListenDisplay.setText(currentListenTarget);
+            tvListenDisplay.setTextColor(HOLO_GREEN);
+            tvListenFeedback.setTextColor(HOLO_GREEN);
+            tvListenFeedback.setText("CORRECT!  " + encodeToMorsePreview(currentListenTarget));
+            handler.postDelayed(loadNextListenRunnable, 1100L);
+        } else {
+            listenStreak = 0;
+            tvListenStreak.setText("STREAK: 0");
+            tvListenFeedback.setTextColor(HOLO_RED);
+            tvListenFeedback.setText("Wrong — tap PLAY to listen again or REVEAL");
+        }
+    }
+
+    // ================= WORD SELECTION & FILTERS =================
+
     private void loadRandomPracticeWord() {
-        final int gen = ++wordLoadGeneration;
+        final int gen = ++practiceLoadGen;
         practiceDecodedBuffer.setLength(0);
         tvPracticeInput.setTextColor(HOLO_BLUE);
         tvPracticeFeedback.setText("");
 
         if (!useCustomWords || !hasCustomWordsFile()) {
-            currentTargetWord = pickBuiltinWord();
+            String picked = pickBuiltinWordWithFilters(currentTargetWord);
+            if (picked == null) {
+                picked = pickAnyBuiltinWord(currentTargetWord);
+                showToast("No built-in words match filter");
+            }
+            currentTargetWord = picked;
             updatePracticeDisplay();
             return;
         }
@@ -856,17 +1256,17 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final String picked = pickRandomWordFromFile(file, avoid);
+                final String picked = pickFilteredWordFromFile(file, avoid);
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (gen != wordLoadGeneration) {
-                            return;
-                        }
+                        if (gen != practiceLoadGen) return;
                         if (picked != null && picked.length() > 0) {
                             currentTargetWord = picked;
                         } else {
-                            currentTargetWord = pickBuiltinWord();
+                            String fallback = pickBuiltinWordWithFilters(avoid);
+                            currentTargetWord = (fallback != null) ? fallback : pickAnyBuiltinWord(avoid);
+                            showToast("No file words match filter");
                         }
                         updatePracticeDisplay();
                     }
@@ -875,54 +1275,72 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private String pickBuiltinWord() {
+    private boolean matchesFilters(String word) {
+        int len = word.length();
+        if (len < filterMinLen || len > filterMaxLen) {
+            return false;
+        }
+        return filterStartLetter == 0 || word.charAt(0) == filterStartLetter;
+    }
+
+    private String pickBuiltinWordWithFilters(String avoidWord) {
+        List<String> matches = new ArrayList<String>();
+        for (String w : BUILTIN_WORDS) {
+            if (matchesFilters(w)) {
+                matches.add(w);
+            }
+        }
+        return pickFromSmallList(matches, avoidWord);
+    }
+
+    private String pickAnyBuiltinWord(String avoidWord) {
         String candidate = BUILTIN_WORDS[random.nextInt(BUILTIN_WORDS.length)];
-        while (candidate.equals(currentTargetWord) && BUILTIN_WORDS.length > 1) {
+        while (candidate.equals(avoidWord) && BUILTIN_WORDS.length > 1) {
             candidate = BUILTIN_WORDS[random.nextInt(BUILTIN_WORDS.length)];
         }
         return candidate;
     }
 
-    // Dynamically seeks random byte offsets in the file using ~512 bytes of RAM
-    private String pickRandomWordFromFile(File file, String avoidWord) {
+    // 2-stage dynamic search: fast random byte seeks first, then streaming scan fallback for rare filters
+    private String pickFilteredWordFromFile(File file, String avoidWord) {
         RandomAccessFile raf = null;
         try {
             raf = new RandomAccessFile(file, "r");
             long len = raf.length();
-            if (len <= 0L) {
-                return null;
-            }
+            if (len <= 0L) return null;
 
             if (len <= 512L) {
                 byte[] buf = new byte[(int) len];
                 raf.seek(0L);
                 int read = raf.read(buf);
-                if (read <= 0) {
-                    return null;
-                }
-                List<String> words = extractWordsFromBuffer(buf, read, false, true);
-                return pickFromSmallList(words, avoidWord);
+                if (read <= 0) return null;
+                return pickFromSmallList(extractMatchingWords(buf, read, false, true), avoidWord);
             }
 
+            // Stage 1: Fast random byte-offset probes
             byte[] buf = new byte[512];
-            for (int attempt = 0; attempt < 16; attempt++) {
+            int probes = (filterStartLetter == 0) ? 20 : 35;
+            for (int attempt = 0; attempt < probes; attempt++) {
                 long pos = (long) (random.nextDouble() * len);
-                if (pos >= len) {
-                    pos = 0L;
-                }
+                if (pos >= len) pos = 0L;
                 raf.seek(pos);
                 int read = raf.read(buf);
-                if (read <= 0) {
-                    continue;
-                }
-                boolean skipLeadingFragment = (pos > 0L);
-                boolean hitEof = (pos + read >= len);
-                List<String> words = extractWordsFromBuffer(buf, read, skipLeadingFragment, hitEof);
-                String picked = pickFromSmallList(words, avoidWord);
+                if (read <= 0) continue;
+
+                List<String> matches = extractMatchingWords(buf, read, pos > 0L, pos + read >= len);
+                String picked = pickFromSmallList(matches, avoidWord);
                 if (picked != null) {
                     return picked;
                 }
             }
+
+            // Stage 2: Streaming 8KB wrap-around scan (handles rare filters like 'Z' or exact lengths)
+            long startPos = (long) (random.nextDouble() * len);
+            List<String> collected = scanChunkRange(raf, startPos, len, 24);
+            if (collected.size() < 24 && startPos > 0L) {
+                collected.addAll(scanChunkRange(raf, 0L, startPos, 24 - collected.size()));
+            }
+            return pickFromSmallList(collected, avoidWord);
         } catch (IOException ignored) {
         } finally {
             closeQuietly(raf);
@@ -930,7 +1348,59 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private List<String> extractWordsFromBuffer(byte[] buf, int length, boolean skipFirstFragment, boolean hitEof) {
+    private List<String> scanChunkRange(RandomAccessFile raf, long start, long end, int limit) throws IOException {
+        List<String> results = new ArrayList<String>();
+        raf.seek(start);
+        byte[] buf = new byte[8192];
+        long cursor = start;
+        StringBuilder token = new StringBuilder(16);
+        boolean skippingLeading = (start > 0L);
+
+        while (cursor < end && results.size() < limit) {
+            int toRead = (int) Math.min(buf.length, end - cursor);
+            int read = raf.read(buf, 0, toRead);
+            if (read <= 0) break;
+            cursor += read;
+
+            int i = 0;
+            if (skippingLeading) {
+                while (i < read && isAsciiLetter(buf[i])) {
+                    i++;
+                }
+                if (i < read) {
+                    skippingLeading = false;
+                }
+            }
+
+            while (i < read) {
+                byte b = buf[i++];
+                if (isAsciiLetter(b)) {
+                    if (token.length() <= 12) {
+                        token.append((char) toUpperAscii(b));
+                    }
+                } else {
+                    if (token.length() >= 2 && token.length() <= 12) {
+                        String word = token.toString();
+                        if (matchesFilters(word)) {
+                            results.add(word);
+                            if (results.size() >= limit) break;
+                        }
+                    }
+                    token.setLength(0);
+                }
+            }
+        }
+
+        if (cursor >= raf.length() && token.length() >= 2 && token.length() <= 12 && results.size() < limit) {
+            String word = token.toString();
+            if (matchesFilters(word)) {
+                results.add(word);
+            }
+        }
+        return results;
+    }
+
+    private List<String> extractMatchingWords(byte[] buf, int length, boolean skipFirstFragment, boolean hitEof) {
         List<String> words = new ArrayList<String>();
         int idx = 0;
 
@@ -949,22 +1419,26 @@ public class MainActivity extends Activity {
                 }
             } else {
                 if (token.length() >= 2 && token.length() <= 12) {
-                    words.add(token.toString());
+                    String w = token.toString();
+                    if (matchesFilters(w)) {
+                        words.add(w);
+                    }
                 }
                 token.setLength(0);
             }
         }
 
         if (hitEof && token.length() >= 2 && token.length() <= 12) {
-            words.add(token.toString());
+            String w = token.toString();
+            if (matchesFilters(w)) {
+                words.add(w);
+            }
         }
         return words;
     }
 
     private String pickFromSmallList(List<String> words, String avoidWord) {
-        if (words.isEmpty()) {
-            return null;
-        }
+        if (words.isEmpty()) return null;
         String candidate = words.get(random.nextInt(words.size()));
         if (words.size() > 1 && candidate.equals(avoidWord)) {
             candidate = words.get(random.nextInt(words.size()));
@@ -979,6 +1453,143 @@ public class MainActivity extends Activity {
     private byte toUpperAscii(byte b) {
         return (b >= 'a' && b <= 'z') ? (byte) (b - 32) : b;
     }
+
+    // ================= PRACTICE FILTERS DIALOG =================
+
+    private void showPracticeFiltersDialog() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(12), dp(18), dp(6));
+
+        final TextView tvMinLabel = new TextView(this);
+        tvMinLabel.setText("Min Word Letters: " + filterMinLen);
+        tvMinLabel.setTextColor(Color.WHITE);
+        tvMinLabel.setTextSize(14f);
+
+        final SeekBar sbMin = new SeekBar(this);
+        sbMin.setMax(10); // 2..12
+        sbMin.setProgress(filterMinLen - 2);
+
+        final TextView tvMaxLabel = new TextView(this);
+        tvMaxLabel.setText("Max Word Letters: " + filterMaxLen);
+        tvMaxLabel.setTextColor(Color.WHITE);
+        tvMaxLabel.setTextSize(14f);
+        tvMaxLabel.setPadding(0, dp(10), 0, 0);
+
+        final SeekBar sbMax = new SeekBar(this);
+        sbMax.setMax(10); // 2..12
+        sbMax.setProgress(filterMaxLen - 2);
+
+        sbMin.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int minVal = progress + 2;
+                tvMinLabel.setText("Min Word Letters: " + minVal);
+                if (sbMax.getProgress() + 2 < minVal) {
+                    sbMax.setProgress(minVal - 2);
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        sbMax.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int maxVal = progress + 2;
+                tvMaxLabel.setText("Max Word Letters: " + maxVal);
+                if (sbMin.getProgress() + 2 > maxVal) {
+                    sbMin.setProgress(maxVal - 2);
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        final char[] selectedStart = new char[]{filterStartLetter};
+        final Button btnStartPick = new Button(this);
+        btnStartPick.setText("Starting Letter: " + (selectedStart[0] == 0 ? "ALL (A-Z)" : String.valueOf(selectedStart[0])));
+        btnStartPick.setTextColor(HOLO_BLUE);
+        btnStartPick.setBackgroundColor(Color.parseColor("#222222"));
+
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        btnLp.setMargins(0, dp(14), 0, 0);
+        btnStartPick.setLayoutParams(btnLp);
+
+        btnStartPick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String[] letters = new String[27];
+                letters[0] = "ALL (A-Z)";
+                for (int i = 0; i < 26; i++) {
+                    letters[i + 1] = String.valueOf((char) ('A' + i));
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Starting Letter")
+                        .setItems(letters, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                selectedStart[0] = (which == 0) ? 0 : (char) ('A' + which - 1);
+                                btnStartPick.setText("Starting Letter: " + letters[which]);
+                            }
+                        })
+                        .show();
+            }
+        });
+
+        panel.addView(tvMinLabel);
+        panel.addView(sbMin);
+        panel.addView(tvMaxLabel);
+        panel.addView(sbMax);
+        panel.addView(btnStartPick);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Word Filters")
+                .setView(panel)
+                .setPositiveButton("Apply", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        filterMinLen = sbMin.getProgress() + 2;
+                        filterMaxLen = sbMax.getProgress() + 2;
+                        filterStartLetter = selectedStart[0];
+                        prefs.edit()
+                                .putInt("filterMinLen", filterMinLen)
+                                .putInt("filterMaxLen", filterMaxLen)
+                                .putString("filterStartLetter", filterStartLetter == 0 ? "" : String.valueOf(filterStartLetter))
+                                .apply();
+                        updateFilterButtons();
+                        loadRandomPracticeWord();
+                        if (activeTab == TAB_LISTEN) {
+                            loadNextListenTarget(true);
+                        } else {
+                            loadNextListenTarget(false);
+                        }
+                    }
+                })
+                .setNeutralButton("Reset", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        filterMinLen = 2;
+                        filterMaxLen = 12;
+                        filterStartLetter = 0;
+                        prefs.edit()
+                                .putInt("filterMinLen", 2)
+                                .putInt("filterMaxLen", 12)
+                                .putString("filterStartLetter", "")
+                                .apply();
+                        updateFilterButtons();
+                        loadRandomPracticeWord();
+                        loadNextListenTarget(activeTab == TAB_LISTEN);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ================= UI HELPERS =================
 
     private void updateLiveMorseDisplay() {
         if (currentMorseBuffer.length() == 0) {
@@ -1047,7 +1658,7 @@ public class MainActivity extends Activity {
 
         final String[] items = options.toArray(new String[0]);
         new AlertDialog.Builder(this)
-                .setTitle("Practice Dictionary")
+                .setTitle("Word Dictionary")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
@@ -1055,13 +1666,15 @@ public class MainActivity extends Activity {
                         if (chosen.startsWith("Use Built-in")) {
                             useCustomWords = false;
                             prefs.edit().putBoolean("useCustomWords", false).apply();
-                            updateWordSourceButton();
+                            updateWordSourceButtons();
                             loadRandomPracticeWord();
+                            loadNextListenTarget(activeTab == TAB_LISTEN);
                         } else if (chosen.startsWith("Use Loaded External")) {
                             useCustomWords = true;
                             prefs.edit().putBoolean("useCustomWords", true).apply();
-                            updateWordSourceButton();
+                            updateWordSourceButtons();
                             loadRandomPracticeWord();
+                            loadNextListenTarget(activeTab == TAB_LISTEN);
                         } else if (chosen.contains("File Picker")) {
                             openTxtFilePicker();
                         } else {
@@ -1225,8 +1838,9 @@ public class MainActivity extends Activity {
                         .putLong("customWordCount", count)
                         .putBoolean("useCustomWords", true)
                         .apply();
-                updateWordSourceButton();
+                updateWordSourceButtons();
                 loadRandomPracticeWord();
+                loadNextListenTarget(activeTab == TAB_LISTEN);
                 showToast("Ready: " + formatCompactCount(count) + " words");
             }
         });
@@ -1252,8 +1866,7 @@ public class MainActivity extends Activity {
                 obj.put("mode", entry.mode);
                 obj.put("text", entry.text);
                 arr.put(obj);
-            } catch (JSONException ignored) {
-            }
+            } catch (JSONException ignored) {}
         }
         prefs.edit().putString("history_json", arr.toString()).apply();
     }
@@ -1261,9 +1874,7 @@ public class MainActivity extends Activity {
     private void loadHistoryFromPrefs() {
         historyEntries.clear();
         String json = prefs.getString("history_json", "");
-        if (json.length() == 0) {
-            return;
-        }
+        if (json.length() == 0) return;
         try {
             JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
@@ -1274,8 +1885,7 @@ public class MainActivity extends Activity {
                         obj.optString("text", "")
                 ));
             }
-        } catch (JSONException ignored) {
-        }
+        } catch (JSONException ignored) {}
     }
 
     private void renderHistoryList() {
@@ -1333,9 +1943,7 @@ public class MainActivity extends Activity {
 
             row.setOnClickListener(new View.OnClickListener() {
                 @Override
-                public void onClick(View v) {
-                    showHistoryActionDialog(index, item);
-                }
+                public void onClick(View v) { showHistoryActionDialog(index, item); }
             });
 
             containerHistory.addView(row);
@@ -1350,7 +1958,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) {
-                            playMorseForText(item.text, null, null);
+                            playMorseForText(item.text, PLAYBACK_UNITS[speedIndex], null, null);
                         } else if (which == 1) {
                             copyToClipboard(item.text);
                         } else if (which == 2) {
@@ -1446,7 +2054,7 @@ public class MainActivity extends Activity {
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                playMorseForText(audioText, null, null);
+                playMorseForText(audioText, PLAYBACK_UNITS[speedIndex], null, null);
             }
         });
 
@@ -1475,7 +2083,7 @@ public class MainActivity extends Activity {
 
     // ================= AUDIO PLAYBACK =================
 
-    private void playMorseForText(String text, Button btn, String restLabel) {
+    private void playMorseForText(String text, int unitMs, Button btn, String restLabel) {
         stopPlayback();
         String upper = text.toUpperCase(Locale.US).trim();
         if (upper.length() == 0) {
@@ -1483,32 +2091,27 @@ public class MainActivity extends Activity {
             return;
         }
 
-        int unit = PLAYBACK_UNITS[speedIndex];
         playbackSteps.clear();
-
         for (int i = 0; i < upper.length(); i++) {
             char c = upper.charAt(i);
             if (c == ' ') {
-                playbackSteps.add(new int[]{0, unit * 4});
+                playbackSteps.add(new int[]{0, unitMs * 4});
                 continue;
             }
             String code = CHAR_TO_MORSE.get(c);
-            if (code == null) {
-                continue;
-            }
+            if (code == null) continue;
+
             for (int j = 0; j < code.length(); j++) {
-                int toneMs = (code.charAt(j) == '.') ? unit : (unit * 3);
+                int toneMs = (code.charAt(j) == '.') ? unitMs : (unitMs * 3);
                 playbackSteps.add(new int[]{1, toneMs});
                 if (j < code.length() - 1) {
-                    playbackSteps.add(new int[]{0, unit});
+                    playbackSteps.add(new int[]{0, unitMs});
                 }
             }
-            playbackSteps.add(new int[]{0, unit * 3});
+            playbackSteps.add(new int[]{0, unitMs * 3});
         }
 
-        if (playbackSteps.isEmpty()) {
-            return;
-        }
+        if (playbackSteps.isEmpty()) return;
 
         isPlayingAudio = true;
         playbackIndex = 0;
@@ -1523,7 +2126,7 @@ public class MainActivity extends Activity {
     private void stopPlayback() {
         isPlayingAudio = false;
         handler.removeCallbacks(playbackRunnable);
-        stopToneAsync();
+        setToneActive(false);
         if (activePlayButton != null && activePlayButtonRestLabel != null) {
             activePlayButton.setText(activePlayButtonRestLabel);
         }
@@ -1531,132 +2134,180 @@ public class MainActivity extends Activity {
         activePlayButtonRestLabel = null;
     }
 
-    // ================= NON-BLOCKING HARDWARE HELPERS =================
+    // ================= AUDIOTRACK CW SINE ENGINE =================
 
-    private void runAudioTask(Runnable task) {
-        if (!audioExecutor.isShutdown()) {
-            try {
-                audioExecutor.execute(task);
-            } catch (RuntimeException ignored) {
+    private void setToneActive(boolean active) {
+        synchronized (audioMonitor) {
+            toneActive = active;
+            if (active) {
+                audioMonitor.notifyAll();
             }
         }
     }
 
-    private void initToneGeneratorAsync() {
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                synchronized (audioLock) {
-                    if (toneGenerator == null) {
-                        try {
-                            toneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 85);
-                        } catch (RuntimeException ignored) {
-                            toneGenerator = null;
-                        }
-                    }
-                }
-            }
-        });
+    private void startAudioEngine() {
+        synchronized (audioMonitor) {
+            if (audioLoopRunning) return;
+            audioLoopRunning = true;
+            audioThread = new Thread(new Runnable() {
+                @Override
+                public void run() { runAudioLoop(); }
+            }, "MorseAudioThread");
+            audioThread.setPriority(Thread.MAX_PRIORITY);
+            audioThread.start();
+        }
     }
 
-    private void releaseToneGeneratorAsync() {
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                synchronized (audioLock) {
-                    if (toneGenerator != null) {
-                        try {
-                            toneGenerator.stopTone();
-                            toneGenerator.release();
-                        } catch (RuntimeException ignored) {
-                        }
-                        toneGenerator = null;
-                    }
-                }
-            }
-        });
+    private void stopAudioEngine() {
+        Thread t;
+        synchronized (audioMonitor) {
+            toneActive = false;
+            audioLoopRunning = false;
+            audioMonitor.notifyAll();
+            t = audioThread;
+            audioThread = null;
+        }
+        if (t != null) {
+            try {
+                t.join(300L);
+            } catch (InterruptedException ignored) {}
+        }
     }
 
-    private void startToneAsync() {
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                synchronized (audioLock) {
-                    if (toneGenerator != null) {
-                        try {
-                            toneGenerator.startTone(ToneGenerator.TONE_DTMF_1);
-                        } catch (RuntimeException ignored) {
+    private void runAudioLoop() {
+        AudioTrack track = null;
+        try {
+            int minBuf = AudioTrack.getMinBufferSize(
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT);
+            if (minBuf <= 0) {
+                minBuf = CHUNK_SAMPLES * 4;
+            }
+            int bufBytes = Math.max(minBuf, CHUNK_SAMPLES * 4);
+            track = new AudioTrack(
+                    AudioManager.STREAM_MUSIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufBytes,
+                    AudioTrack.MODE_STREAM);
+
+            short[] buffer = new short[CHUNK_SAMPLES];
+            double phase = 0.0;
+            double envelope = 0.0;
+            final double envStep = 1.0 / (SAMPLE_RATE * 0.004); // 4ms smooth attack/release
+            int idleChunks = 0;
+            boolean isTrackPlaying = false;
+
+            while (audioLoopRunning) {
+                boolean active = toneActive;
+                if (!active && envelope <= 0.0) {
+                    idleChunks++;
+                    if (idleChunks > 180) {
+                        if (isTrackPlaying) {
+                            try {
+                                track.pause();
+                                track.flush();
+                            } catch (IllegalStateException ignored) {}
+                            isTrackPlaying = false;
                         }
+                        synchronized (audioMonitor) {
+                            while (audioLoopRunning && !toneActive) {
+                                try {
+                                    audioMonitor.wait();
+                                } catch (InterruptedException ignored) {}
+                            }
+                        }
+                        idleChunks = 0;
+                        phase = 0.0;
+                        continue;
+                    }
+                } else {
+                    idleChunks = 0;
+                }
+
+                if (!isTrackPlaying && (active || envelope > 0.0)) {
+                    try {
+                        track.play();
+                        isTrackPlaying = true;
+                    } catch (IllegalStateException ignored) {
+                        break;
+                    }
+                }
+
+                if (isTrackPlaying) {
+                    int freq = toneFrequencyHz;
+                    double phaseInc = (2.0 * Math.PI * freq) / SAMPLE_RATE;
+                    for (int i = 0; i < CHUNK_SAMPLES; i++) {
+                        if (toneActive) {
+                            if (envelope < 1.0) {
+                                envelope += envStep;
+                                if (envelope > 1.0) envelope = 1.0;
+                            }
+                        } else {
+                            if (envelope > 0.0) {
+                                envelope -= envStep;
+                                if (envelope < 0.0) envelope = 0.0;
+                            }
+                        }
+
+                        if (envelope > 0.0) {
+                            buffer[i] = (short) (Math.sin(phase) * envelope * 22000.0);
+                            phase += phaseInc;
+                            if (phase >= 2.0 * Math.PI) {
+                                phase -= 2.0 * Math.PI;
+                            }
+                        } else {
+                            buffer[i] = 0;
+                        }
+                    }
+                    int written = track.write(buffer, 0, CHUNK_SAMPLES);
+                    if (written < 0) {
+                        break;
                     }
                 }
             }
-        });
+        } catch (Throwable ignored) {
+        } finally {
+            if (track != null) {
+                try {
+                    track.pause();
+                    track.flush();
+                    track.release();
+                } catch (Throwable ignored) {}
+            }
+        }
     }
 
-    private void stopToneAsync() {
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                synchronized (audioLock) {
-                    if (toneGenerator != null) {
-                        try {
-                            toneGenerator.stopTone();
-                        } catch (RuntimeException ignored) {
-                        }
-                    }
-                }
-            }
-        });
-    }
+    // ================= VIBRATOR & HELPERS =================
 
-    private void startFeedbackAsync() {
-        final boolean doVibrate = vibrateEnabled;
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                synchronized (audioLock) {
-                    if (toneGenerator != null) {
-                        try {
-                            toneGenerator.startTone(ToneGenerator.TONE_DTMF_1);
-                        } catch (RuntimeException ignored) {
-                        }
+    private void startVibrateAsync() {
+        if (!vibrateEnabled || vibratorExecutor.isShutdown()) return;
+        try {
+            vibratorExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (vibrator != null && vibrator.hasVibrator()) {
+                        vibrator.vibrate(MAX_VIBRATE_MS);
                     }
                 }
-                if (doVibrate && vibrator != null && vibrator.hasVibrator()) {
-                    vibrator.vibrate(MAX_VIBRATE_MS);
-                }
-            }
-        });
-    }
-
-    private void stopFeedbackAsync() {
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                synchronized (audioLock) {
-                    if (toneGenerator != null) {
-                        try {
-                            toneGenerator.stopTone();
-                        } catch (RuntimeException ignored) {
-                        }
-                    }
-                }
-                if (vibrator != null) {
-                    vibrator.cancel();
-                }
-            }
-        });
+            });
+        } catch (RuntimeException ignored) {}
     }
 
     private void cancelVibratorAsync() {
-        runAudioTask(new Runnable() {
-            @Override
-            public void run() {
-                if (vibrator != null) {
-                    vibrator.cancel();
+        if (vibratorExecutor.isShutdown()) return;
+        try {
+            vibratorExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (vibrator != null) {
+                        vibrator.cancel();
+                    }
                 }
-            }
-        });
+            });
+        } catch (RuntimeException ignored) {}
     }
 
     private void copyToClipboard(String text) {
@@ -1679,8 +2330,7 @@ public class MainActivity extends Activity {
         if (c != null) {
             try {
                 c.close();
-            } catch (IOException ignored) {
-            }
+            } catch (IOException ignored) {}
         }
     }
 }
