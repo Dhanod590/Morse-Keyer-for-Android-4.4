@@ -725,7 +725,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:gravity="center"
-                    android:text="? ? ? ? ?"
+                    android:text="_ _ _ _ _"
                     android:textColor="#FFBB33"
                     android:textSize="26sp"
                     android:textStyle="bold"
