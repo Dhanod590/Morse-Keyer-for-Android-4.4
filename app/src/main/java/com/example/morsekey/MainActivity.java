@@ -2731,12 +2731,18 @@ public class MainActivity extends Activity {
                     AudioTrack.MODE_STATIC);
         }
 
-        if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+        if (track.getState() == AudioTrack.STATE_UNINITIALIZED) {
             releaseTrackQuietly(track);
             return null;
         }
-        track.write(pcm, 0, pcm.length);
-        track.setLoopPoints(0, numFrames, -1);
+        int written = track.write(pcm, 0, pcm.length);
+        if (written <= 0 || track.getState() != AudioTrack.STATE_INITIALIZED) {
+            releaseTrackQuietly(track);
+            return null;
+        }
+        if (track.setLoopPoints(0, numFrames, -1) != AudioTrack.SUCCESS && numFrames > 2) {
+            track.setLoopPoints(0, numFrames - 1, -1);
+        }
         return track;
     }
 
