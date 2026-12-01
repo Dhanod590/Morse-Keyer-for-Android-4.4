@@ -8,11 +8,11 @@
     <!-- HOLO TOP TAB BAR -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="42dp"
         android:background="#111111"
         android:orientation="horizontal">
 
-        <!-- TAB 1: FREE KEY -->
+        <!-- TAB 1: FREE -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -25,9 +25,10 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:background="#111111"
-                android:text="FREE KEY"
+                android:padding="0dp"
+                android:text="FREE"
                 android:textColor="#33B5E5"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <View
@@ -44,7 +45,7 @@
             android:layout_marginBottom="8dp"
             android:background="#282828" />
 
-        <!-- TAB 2: PRACTICE -->
+        <!-- TAB 2: KEYING PRACTICE -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -57,9 +58,10 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:background="#111111"
-                android:text="PRACTICE"
+                android:padding="0dp"
+                android:text="KEYING"
                 android:textColor="#888888"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <View
@@ -76,7 +78,40 @@
             android:layout_marginBottom="8dp"
             android:background="#282828" />
 
-        <!-- TAB 3: HISTORY -->
+        <!-- TAB 3: LISTEN PRACTICE -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnTabListen"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#111111"
+                android:padding="0dp"
+                android:text="LISTEN"
+                android:textColor="#888888"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/indTabListen"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="#222222" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:background="#282828" />
+
+        <!-- TAB 4: HISTORY -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -89,9 +124,10 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:background="#111111"
+                android:padding="0dp"
                 android:text="HISTORY"
                 android:textColor="#888888"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <View
@@ -108,7 +144,7 @@
             android:layout_marginBottom="8dp"
             android:background="#282828" />
 
-        <!-- TAB 4: Q-CODES -->
+        <!-- TAB 5: Q-CODES -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -121,9 +157,10 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:background="#111111"
+                android:padding="0dp"
                 android:text="Q-CODES"
                 android:textColor="#888888"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <View
@@ -134,41 +171,74 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- HOLO COMPACT STATUS / SETTINGS STRIP -->
+    <!-- HOLO SETTINGS STRIP: SPEED, VIBRATE & TONE FREQUENCY SLIDER -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="wrap_content"
         android:background="#0B0B0B"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingLeft="10dp"
-        android:paddingRight="10dp">
+        android:paddingTop="4dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="4dp">
 
-        <Button
-            android:id="@+id/btnSpeed"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:background="#1C1C1C"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:text="SPEED: 15 WPM"
-            android:textColor="#33B5E5"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            <Button
+                android:id="@+id/btnSpeed"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="#1C1C1C"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:text="KEY: 15 WPM"
+                android:textColor="#33B5E5"
+                android:textSize="10sp"
+                android:textStyle="bold" />
 
-        <CheckBox
-            android:id="@+id/cbVibrate"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:checked="true"
-            android:text="Vibrate"
-            android:textColor="#CCCCCC"
-            android:textSize="12sp" />
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <CheckBox
+                android:id="@+id/cbVibrate"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:checked="true"
+                android:text="Vibrate"
+                android:textColor="#CCCCCC"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvToneFreq"
+                android:layout_width="86dp"
+                android:layout_height="wrap_content"
+                android:text="TONE: 700 Hz"
+                android:textColor="#FFBB33"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:typeface="monospace" />
+
+            <SeekBar
+                android:id="@+id/sbToneFreq"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="90"
+                android:progress="40" />
+        </LinearLayout>
     </LinearLayout>
 
     <View
@@ -176,20 +246,20 @@
         android:layout_height="1dp"
         android:background="#262626" />
 
-    <!-- LIVE MORSE INPUT BAR (Visible in Free Key & Practice) -->
+    <!-- LIVE MORSE INPUT BAR (Visible in Free & Keying Practice) -->
     <LinearLayout
         android:id="@+id/layoutLiveMorse"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginLeft="10dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:layout_marginRight="10dp"
         android:background="#141414"
         android:orientation="vertical"
         android:paddingLeft="12dp"
-        android:paddingTop="8dp"
+        android:paddingTop="6dp"
         android:paddingRight="12dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="6dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -222,10 +292,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:gravity="center"
-            android:minHeight="34dp"
+            android:minHeight="30dp"
             android:text="_"
             android:textColor="#FFBB33"
-            android:textSize="26sp"
+            android:textSize="24sp"
             android:textStyle="bold"
             android:typeface="monospace" />
     </LinearLayout>
@@ -265,7 +335,7 @@
                 <Button
                     android:id="@+id/btnFreePlay"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
+                    android:layout_height="28dp"
                     android:layout_marginRight="6dp"
                     android:background="#1E2B30"
                     android:paddingLeft="10dp"
@@ -278,7 +348,7 @@
                 <Button
                     android:id="@+id/btnFreeCopy"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
+                    android:layout_height="28dp"
                     android:background="#222222"
                     android:paddingLeft="10dp"
                     android:paddingRight="10dp"
@@ -316,7 +386,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:orientation="horizontal">
 
                 <Button
@@ -368,7 +438,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 2. PRACTICE MODE -->
+        <!-- 2. KEYING PRACTICE MODE -->
         <LinearLayout
             android:id="@+id/layoutPractice"
             android:layout_width="match_parent"
@@ -391,17 +461,30 @@
                     android:layout_weight="1"
                     android:text="STREAK: 0"
                     android:textColor="#99CC00"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnPracticeFilter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginRight="5dp"
+                    android:background="#222222"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:text="LEN:2-12 • ALL"
+                    android:textColor="#FFBB33"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnWordSource"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
+                    android:layout_height="28dp"
                     android:background="#1E2B30"
-                    android:paddingLeft="10dp"
-                    android:paddingRight="10dp"
-                    android:text="DICT: BUILT-IN (120)"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:text="DICT: BUILT-IN"
                     android:textColor="#33B5E5"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -436,14 +519,14 @@
                     android:gravity="center"
                     android:text="ALPHA"
                     android:textColor="#FFFFFF"
-                    android:textSize="32sp"
+                    android:textSize="30sp"
                     android:textStyle="bold"
                     android:typeface="monospace" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:text="YOUR INPUT"
                     android:textColor="#777777"
                     android:textSize="10sp"
@@ -456,10 +539,10 @@
                     android:layout_marginTop="4dp"
                     android:gravity="center"
                     android:hint="..."
-                    android:minHeight="34dp"
+                    android:minHeight="32dp"
                     android:textColor="#33B5E5"
                     android:textColorHint="#555555"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold"
                     android:typeface="monospace" />
 
@@ -467,17 +550,17 @@
                     android:id="@+id/tvPracticeFeedback"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:minHeight="20dp"
+                    android:layout_marginTop="4dp"
+                    android:minHeight="18dp"
                     android:text=""
                     android:textColor="#99CC00"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:orientation="horizontal">
 
                 <Button
@@ -517,7 +600,210 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 3. HISTORY MODE -->
+        <!-- 3. LISTEN PRACTICE MODE -->
+        <LinearLayout
+            android:id="@+id/layoutListen"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#141414"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvListenStreak"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="STREAK: 0"
+                    android:textColor="#99CC00"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnListenMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginRight="5dp"
+                    android:background="#006688"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:text="MODE: WORD"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnListenFilter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginRight="5dp"
+                    android:background="#222222"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:text="FILTERS"
+                    android:textColor="#FFBB33"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnListenSource"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:background="#1E2B30"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:text="DICT"
+                    android:textColor="#33B5E5"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- CUSTOMIZABLE LISTEN WPM SLIDER -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:layout_marginTop="6dp"
+                android:background="#0B0B0B"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp">
+
+                <TextView
+                    android:id="@+id/tvListenWpm"
+                    android:layout_width="94dp"
+                    android:layout_height="wrap_content"
+                    android:text="PLAY: 15 WPM"
+                    android:textColor="#33B5E5"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:typeface="monospace" />
+
+                <SeekBar
+                    android:id="@+id/sbListenWpm"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="30"
+                    android:progress="10" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="6dp"
+                android:background="#282828" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp">
+
+                <TextView
+                    android:id="@+id/tvListenStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="LISTEN &amp; TYPE WHAT YOU HEAR"
+                    android:textColor="#777777"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvListenDisplay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:text="? ? ? ? ?"
+                    android:textColor="#FFBB33"
+                    android:textSize="26sp"
+                    android:textStyle="bold"
+                    android:typeface="monospace" />
+
+                <EditText
+                    android:id="@+id/etListenAnswer"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="16dp"
+                    android:background="#0B0B0B"
+                    android:gravity="center"
+                    android:hint="Type letter or word..."
+                    android:imeOptions="actionDone"
+                    android:inputType="textCapCharacters|textNoSuggestions"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#555555"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:typeface="monospace" />
+
+                <TextView
+                    android:id="@+id/tvListenFeedback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:minHeight="24dp"
+                    android:text=""
+                    android:textColor="#99CC00"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnListenPlay"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="6dp"
+                    android:layout_weight="1"
+                    android:background="#1E2B30"
+                    android:text="PLAY"
+                    android:textColor="#33B5E5"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnListenCheck"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginRight="6dp"
+                    android:layout_weight="1"
+                    android:background="#19301A"
+                    android:text="CHECK"
+                    android:textColor="#99CC00"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnListenReveal"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="#222222"
+                    android:text="REVEAL"
+                    android:textColor="#EEEEEE"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 4. HISTORY MODE -->
         <LinearLayout
             android:id="@+id/layoutHistory"
             android:layout_width="match_parent"
@@ -578,7 +864,7 @@
             </ScrollView>
         </LinearLayout>
 
-        <!-- 4. Q-CODES & MORSE REFERENCE -->
+        <!-- 5. Q-CODES & MORSE REFERENCE -->
         <LinearLayout
             android:id="@+id/layoutQCodes"
             android:layout_width="match_parent"
@@ -660,7 +946,7 @@
     <Button
         android:id="@+id/btnMorseKey"
         android:layout_width="match_parent"
-        android:layout_height="136dp"
+        android:layout_height="128dp"
         android:layout_marginLeft="10dp"
         android:layout_marginRight="10dp"
         android:layout_marginBottom="18dp"
