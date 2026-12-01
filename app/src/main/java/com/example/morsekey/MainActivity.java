@@ -1,4 +1,4 @@
-package com.dhanod.morsekeyer;
+package com.example.morsekey;
 
 import android.app.Activity;
 import android.app.AlertDialog;
