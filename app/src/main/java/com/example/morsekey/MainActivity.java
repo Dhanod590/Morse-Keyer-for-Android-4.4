@@ -1,4 +1,4 @@
-package com.example.morsekey;
+package com.dhanod.morsekeyer;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -10,10 +10,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -69,8 +71,8 @@ public class MainActivity extends Activity {
     private static final long MAX_VIBRATE_MS = 2000L;
     private static final long NEXT_WORD_DELAY_MS = 950L;
 
-    private static final int SAMPLE_RATE = 22050;
-    private static final int CHUNK_SAMPLES = 256;
+    private static final int FALLBACK_SAMPLE_RATE = 44100;
+    private static final long IDLE_PAUSE_MS = 20000L;
     private static final int MIN_FREQ_HZ = 300;
     private static final int DEFAULT_FREQ_HZ = 700;
     private static final int MIN_LISTEN_WPM = 5;
@@ -2522,12 +2524,12 @@ public class MainActivity extends Activity {
         activePlayButtonRestLabel = null;
     }
 
-    // ================= AUDIOTRACK CW SINE ENGINE =================
+    // ================= ZERO-LAG STATIC AUDIOTRACK CW ENGINE =================
 
     private void setToneActive(boolean active) {
         synchronized (audioMonitor) {
             toneActive = active;
-            if (active) audioMonitor.notifyAll();
+            audioMonitor.notifyAll();
         }
     }
 
@@ -2562,101 +2564,200 @@ public class MainActivity extends Activity {
 
     private void runAudioLoop() {
         AudioTrack track = null;
+        int sampleRate = getNativeSampleRate();
+        int builtFreq = -1;
+        boolean isTrackPlaying = false;
+        boolean lastGainActive = false;
+        long lastActiveMs = System.nanoTime() / 1000000L;
+
         try {
-            int minBuf = AudioTrack.getMinBufferSize(
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT);
-            if (minBuf <= 0) minBuf = CHUNK_SAMPLES * 4;
-            int bufBytes = Math.max(minBuf, CHUNK_SAMPLES * 4);
-
-            track = new AudioTrack(
-                    AudioManager.STREAM_MUSIC,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    bufBytes,
-                    AudioTrack.MODE_STREAM);
-
-            short[] buffer = new short[CHUNK_SAMPLES];
-            double phase = 0.0;
-            double envelope = 0.0;
-            final double envStep = 1.0 / (SAMPLE_RATE * 0.004);
-            int idleChunks = 0;
-            boolean isTrackPlaying = false;
-
             while (audioLoopRunning) {
-                boolean active = toneActive;
-                if (!active && envelope <= 0.0) {
-                    idleChunks++;
-                    if (idleChunks > 180) {
-                        if (isTrackPlaying) {
-                            try {
-                                track.pause();
-                                track.flush();
-                            } catch (IllegalStateException ignored) {}
-                            isTrackPlaying = false;
-                        }
-                        synchronized (audioMonitor) {
-                            while (audioLoopRunning && !toneActive) {
-                                try {
-                                    audioMonitor.wait();
-                                } catch (InterruptedException ignored) {}
-                            }
-                        }
-                        idleChunks = 0;
-                        phase = 0.0;
-                        continue;
-                    }
-                } else {
-                    idleChunks = 0;
+                boolean targetActive;
+                int targetFreq;
+                synchronized (audioMonitor) {
+                    targetActive = toneActive;
+                    targetFreq = toneFrequencyHz;
                 }
 
-                if (!isTrackPlaying && (active || envelope > 0.0)) {
+                if (track == null || (targetActive && builtFreq != targetFreq)) {
+                    releaseTrackQuietly(track);
+                    track = null;
+                    isTrackPlaying = false;
+                    lastGainActive = false;
+
+                    track = createStaticToneTrack(sampleRate, targetFreq);
+                    if (track == null) break;
+                    builtFreq = targetFreq;
+
+                    synchronized (audioMonitor) {
+                        targetActive = toneActive;
+                    }
+                    setTrackGain(track, targetActive ? 1.0f : 0.0f);
                     try {
                         track.play();
                         isTrackPlaying = true;
+                        lastGainActive = targetActive;
+                        lastActiveMs = System.nanoTime() / 1000000L;
                     } catch (IllegalStateException ignored) {
-                        break;
+                        releaseTrackQuietly(track);
+                        track = null;
+                        isTrackPlaying = false;
+                        continue;
+                    }
+                } else {
+                    if (targetActive) {
+                        if (!isTrackPlaying) {
+                            try {
+                                track.setPlaybackHeadPosition(0);
+                            } catch (Throwable ignored) {}
+                            setTrackGain(track, 1.0f);
+                            try {
+                                track.play();
+                                isTrackPlaying = true;
+                            } catch (IllegalStateException ignored) {
+                                releaseTrackQuietly(track);
+                                track = null;
+                                isTrackPlaying = false;
+                                continue;
+                            }
+                        } else if (!lastGainActive) {
+                            setTrackGain(track, 1.0f);
+                        }
+                        lastGainActive = true;
+                        lastActiveMs = System.nanoTime() / 1000000L;
+                    } else if (lastGainActive) {
+                        setTrackGain(track, 0.0f);
+                        lastGainActive = false;
+                        lastActiveMs = System.nanoTime() / 1000000L;
                     }
                 }
 
-                if (isTrackPlaying) {
-                    int freq = toneFrequencyHz;
-                    double phaseInc = (2.0 * Math.PI * freq) / SAMPLE_RATE;
-                    for (int i = 0; i < CHUNK_SAMPLES; i++) {
-                        if (toneActive) {
-                            if (envelope < 1.0) {
-                                envelope += envStep;
-                                if (envelope > 1.0) envelope = 1.0;
+                synchronized (audioMonitor) {
+                    if (!audioLoopRunning) break;
+                    if (toneActive == targetActive && (!toneActive || builtFreq == toneFrequencyHz)) {
+                        if (!toneActive && isTrackPlaying) {
+                            long elapsed = (System.nanoTime() / 1000000L) - lastActiveMs;
+                            long remain = IDLE_PAUSE_MS - elapsed;
+                            if (remain <= 0L) {
+                                try {
+                                    track.pause();
+                                } catch (IllegalStateException ignored) {}
+                                isTrackPlaying = false;
+                                try {
+                                    audioMonitor.wait();
+                                } catch (InterruptedException ignored) {}
+                            } else {
+                                try {
+                                    audioMonitor.wait(remain);
+                                } catch (InterruptedException ignored) {}
                             }
                         } else {
-                            if (envelope > 0.0) {
-                                envelope -= envStep;
-                                if (envelope < 0.0) envelope = 0.0;
-                            }
-                        }
-
-                        if (envelope > 0.0) {
-                            buffer[i] = (short) (Math.sin(phase) * envelope * 22000.0);
-                            phase += phaseInc;
-                            if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI;
-                        } else {
-                            buffer[i] = 0;
+                            try {
+                                audioMonitor.wait();
+                            } catch (InterruptedException ignored) {}
                         }
                     }
-                    if (track.write(buffer, 0, CHUNK_SAMPLES) < 0) break;
                 }
             }
         } catch (Throwable ignored) {
         } finally {
-            if (track != null) {
-                try {
-                    track.pause();
-                    track.flush();
-                    track.release();
-                } catch (Throwable ignored) {}
+            releaseTrackQuietly(track);
+        }
+    }
+
+    private int getNativeSampleRate() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                String rateProp = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE);
+                if (rateProp != null) {
+                    int parsed = Integer.parseInt(rateProp);
+                    if (parsed >= 8000 && parsed <= 96000) return parsed;
+                }
             }
+        } catch (Throwable ignored) {}
+        return FALLBACK_SAMPLE_RATE;
+    }
+
+    private AudioTrack createStaticToneTrack(int sampleRate, int freqHz) {
+        int cycles = Math.max(24, freqHz / 4);
+        int numFrames = (int) Math.round((sampleRate * (double) cycles) / freqHz);
+        if (numFrames < 256) numFrames = 256;
+
+        short[] pcm = new short[numFrames];
+        double twoPiCycles = 2.0 * Math.PI * cycles;
+        for (int i = 0; i < numFrames; i++) {
+            pcm[i] = (short) (Math.sin((twoPiCycles * i) / numFrames) * 22000.0);
+        }
+
+        int bufBytes = pcm.length * 2;
+        AudioTrack track;
+        if (Build.VERSION.SDK_INT >= 26) {
+            track = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setBufferSizeInBytes(bufBytes)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                    .build();
+        } else if (Build.VERSION.SDK_INT >= 21) {
+            track = new AudioTrack(
+                    new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    bufBytes,
+                    AudioTrack.MODE_STATIC,
+                    AudioManager.AUDIO_SESSION_ID_GENERATE);
+        } else {
+            track = new AudioTrack(
+                    AudioManager.STREAM_MUSIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufBytes,
+                    AudioTrack.MODE_STATIC);
+        }
+
+        if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+            releaseTrackQuietly(track);
+            return null;
+        }
+        track.write(pcm, 0, pcm.length);
+        track.setLoopPoints(0, numFrames, -1);
+        return track;
+    }
+
+    private void setTrackGain(AudioTrack track, float gain) {
+        if (track == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 21) {
+                track.setVolume(gain);
+            } else {
+                track.setStereoVolume(gain, gain);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void releaseTrackQuietly(AudioTrack track) {
+        if (track != null) {
+            try {
+                track.pause();
+                track.flush();
+                track.release();
+            } catch (Throwable ignored) {}
         }
     }
 
